@@ -42,6 +42,7 @@ static const char *const known[] = {
     "ADDR_REPORT",
     "AMIIBO_DIR",
     "ANISO",
+    "ANTIALIASING",
     "ANV_VS_BARRIER",
     "APP_POOL",
     "AP_FIRST_US",
@@ -634,6 +635,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"GAMEPLAY_ITEM_SENSITIVITY", "gameplay tweaks"},
     {"GAMEPLAY_WEAPON_WHEEL", "gameplay tweaks"},
     {"GAMEPLAY_WEAPON_SENSITIVITY", "gameplay tweaks"},
+    {"ANTIALIASING", "display"},
 };
 
 // The settings the menu shows: the value in effect when the key is unset, and what the key accepts. The only place a
@@ -850,6 +852,7 @@ static const CfgMeta metas[] = {
     {"ADDR_REPORT", "0", "0|1", RESTART},   // vk_device.c GPU address map for device faults
     {"PLUGIN_TRACE", "0", "0|1", RESTART},   // plugin_init.c: the first call of each mod plugin hook entry
     {"INPUT_RECORD", "", NULL, RESTART},
+    {"ANTIALIASING", "off", "off|smaa", LIVE},
 };
 
 static int is_known(const char *key) {
