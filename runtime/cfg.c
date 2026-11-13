@@ -353,6 +353,7 @@ static const char *const known[] = {
     "SHADOW_RES",
     "SHADOW_SCALE",
     "SHADOW_SNAP",
+    "SHADOW_SPLIT",
     "SHARED_FONTS",
     "SHARPNESS",
     "SHOTS",
@@ -377,6 +378,7 @@ static const char *const known[] = {
     "TEX_ALIAS",
     "TEX_BLOCK_MIB",
     "TEX_HEAP_EXTRA_MB",
+    "TEX_LOD_BIAS",
     "TEX_MEMO",
     "TEX_RELEASED_MIB",
     "TEX_VRAM_PRESSURE",
@@ -636,6 +638,8 @@ static const struct { const char *key, *section; } sections[] = {
     {"GAMEPLAY_WEAPON_WHEEL", "gameplay tweaks"},
     {"GAMEPLAY_WEAPON_SENSITIVITY", "gameplay tweaks"},
     {"ANTIALIASING", "display"},
+    {"SHADOW_SPLIT", "display"},
+    {"TEX_LOD_BIAS", "display"},
 };
 
 // The settings the menu shows: the value in effect when the key is unset, and what the key accepts. The only place a
@@ -853,6 +857,8 @@ static const CfgMeta metas[] = {
     {"PLUGIN_TRACE", "0", "0|1", RESTART},   // plugin_init.c: the first call of each mod plugin hook entry
     {"INPUT_RECORD", "", NULL, RESTART},
     {"ANTIALIASING", "off", "off|smaa", LIVE},
+    {"SHADOW_SPLIT", "0", "0..100", RESTART},
+    {"TEX_LOD_BIAS", "0", "-16..0", RESTART},
 };
 
 static int is_known(const char *key) {
