@@ -347,6 +347,7 @@ static const char *const known[] = {
     "SCENE_UPSCALER",
     "SHADER_CACHE",
     "SHADER_MEMO",
+    "SHADER_OVERRIDE",
     "SHADOW",
     "SHADOW_DEFER",
     "SHADOW_RANGE",
