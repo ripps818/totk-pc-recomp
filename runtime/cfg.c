@@ -42,7 +42,6 @@ static const char *const known[] = {
     "ADDR_REPORT",
     "AMIIBO_DIR",
     "ANISO",
-    "ANTIALIASING",
     "ANV_VS_BARRIER",
     "APP_POOL",
     "AP_FIRST_US",
@@ -638,7 +637,6 @@ static const struct { const char *key, *section; } sections[] = {
     {"GAMEPLAY_ITEM_SENSITIVITY", "gameplay tweaks"},
     {"GAMEPLAY_WEAPON_WHEEL", "gameplay tweaks"},
     {"GAMEPLAY_WEAPON_SENSITIVITY", "gameplay tweaks"},
-    {"ANTIALIASING", "display"},
     {"SHADOW_SPLIT", "display"},
     {"TEX_LOD_BIAS", "display"},
 };
@@ -857,7 +855,6 @@ static const CfgMeta metas[] = {
     {"ADDR_REPORT", "0", "0|1", RESTART},   // vk_device.c GPU address map for device faults
     {"PLUGIN_TRACE", "0", "0|1", RESTART},   // plugin_init.c: the first call of each mod plugin hook entry
     {"INPUT_RECORD", "", NULL, RESTART},
-    {"ANTIALIASING", "off", "off|smaa", LIVE},
     {"SHADOW_SPLIT", "0", "0..100", RESTART},
     {"TEX_LOD_BIAS", "0", "-16..0", RESTART},
 };
