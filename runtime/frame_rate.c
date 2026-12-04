@@ -54,6 +54,7 @@
 #include "host.h"
 #include "layout.h"
 #include "platform/platform.h"
+#include "vk_fg.h"
 
 #define STEP_SAMPLES 5
 #define STEP_MAX_S (1.0 / 15.0)    // longest step; a longer frame slows the game down
@@ -138,9 +139,12 @@ static int limit_parse(void) {
     return 60;
 }
 
+static int fg_hold;   // frame_gen_hold: draw at half the limit whenever frame generation is on
+
 static void frame_limit_live(void) {
     unsigned v = cfg_version();
     if (limit_read && v == limit_seen) return;
+    fg_hold = cfg_bool("TOTK_FRAME_GEN_HOLD");
     limit_read = 1;
     limit_seen = v;
     int hz = limit_parse();
@@ -162,9 +166,10 @@ uint64_t frame_step_cap_ns(void) {
     if (hz > LIMIT_MAX_HZ) hz = LIMIT_MAX_HZ;
     // Frame generation (vk_backend.c present_pair) shows two pictures for each frame the game draws: the limit counts
     // the pictures shown and the game draws half, 30 at least (Savage Wind's framepace_period_ns, PR #1089). Only
-    // while the last frame went out with a generated picture: a menu or a fade, which has none, keeps the whole limit.
+    // while the last frame went out with a generated picture: a menu or a fade, which has none, keeps the whole limit,
+    // unless frame_gen_hold keeps the game at the half for as long as frame generation is on.
     // The real-time step follows the game's presents (frame_step_present), so it is the drawn frames' interval.
-    if (gfx_frame_gen_live()) hz = hz / 2 < LIMIT_MIN_HZ ? LIMIT_MIN_HZ : hz / 2;
+    if (gfx_frame_gen_live() || (fg_hold && vk_fg_active())) hz = hz / 2 < LIMIT_MIN_HZ ? LIMIT_MIN_HZ : hz / 2;
     return (uint64_t)(1e9 / hz + 0.5);
 }
 

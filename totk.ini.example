@@ -26,6 +26,10 @@
 # tested on an HDR display), and in menus and fades. Works with FSR 3.1 and FSR 4 (scene_upscaler) and with
 # replay_workers. Applies at once.
 # frame_gen = off
+# With frame generation on, keep the game at half of fps_limit also while no picture is generated (menus, the map,
+# fades), so the rate does not jump to the whole limit there. The screen then shows the half in those places. 0: the
+# game takes the whole limit while nothing is generated. Applies at once.
+# frame_gen_hold = 0
 # Real-time frame step: game speed follows the clock instead of the frame count.
 # realtime = 1
 # Cloth simulation on the real-time clock. Needs realtime = 1.

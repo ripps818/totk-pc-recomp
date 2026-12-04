@@ -159,6 +159,7 @@ static const char *const known[] = {
     "FPS_LIMIT",
     "FRAGSKIP",
     "FRAME_GEN",
+    "FRAME_GEN_HOLD",
     "FRAME_QUEUE",
     "FREECAM_KEY",
     "FREECAM_PAD",
@@ -434,6 +435,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"FPS60", "frame rate"},
     {"FRAME_QUEUE", "frame rate"},
     {"FRAME_GEN", "frame rate"},
+    {"FRAME_GEN_HOLD", "frame rate"},
     {"REALTIME", "frame rate"},
     {"CLOTH_REALTIME", "frame rate"},
     {"HIGHFPS_FIX", "frame rate"},
@@ -699,6 +701,7 @@ static const CfgMeta metas[] = {
     {"FPS60", "1", "0|1", LIVE},
     {"FRAME_QUEUE", "0", "0|1", LIVE},
     {"FRAME_GEN", "off", "off|fsr3", LIVE},   // the generator; vk_fg.cpp vk_fg_engine maps it
+    {"FRAME_GEN_HOLD", "0", "0|1", LIVE},
     {"REALTIME", "1", "0|1", RESTART},
     {"CLOTH_REALTIME", "1", "0|1", RESTART},
     {"MODS_REBUILD", "auto", "auto|off", RESTART},
