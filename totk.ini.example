@@ -24,8 +24,8 @@
 # frame_queue = 0
 # Frame generation: off, or fsr3 (AMD FSR 3 frame interpolation). A generated picture goes on screen between each two
 # the game draws: twice the pictures, the game at half of fps_limit (the limit counts the pictures shown), the controls
-# about half a frame later. For displays of 120 Hz and more; off with DLSS or HDR output (hdr = 1; HDR until it is
-# tested on an HDR display), and in menus and fades. Works with FSR 3.1 and FSR 4 (scene_upscaler) and with
+# about half a frame later. For displays of 120 Hz and more; off with DLSS, and in
+# menus and fades. Works with FSR 3.1 and FSR 4 (scene_upscaler) and with
 # replay_workers. Applies at once.
 # frame_gen = off
 # With frame generation on, keep the game at half of fps_limit also while no picture is generated (menus, the map,
