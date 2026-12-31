@@ -228,6 +228,14 @@ The probes open a window, so from an SSH session they need the desktop session's
 skipped: no graphics+compute+present queue family`: on Wayland `XDG_RUNTIME_DIR=/run/user/$(id -u)
 WAYLAND_DISPLAY=wayland-1 SDL_VIDEODRIVER=wayland` (the socket name is in `$XDG_RUNTIME_DIR`), on X11 `DISPLAY=:0`.
 
+FSR 4 (`scene_upscaler = fsr4`): AMD ships its FSR 4 library for Windows only. On Linux the runtime loads
+`amd_fidelityfx_upscaler_vk.so` from the folder of `totk`, through the same ffx-api interface. One such library is
+[Cyboman FSR 4](https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/tag/beta-lossy-linux-2026-12-26)
+(GPL-2.0, a beta by its author's own words; FSR 4.1.2 and 4.1.2 Lite). It is a separate project: download it yourself, it
+is neither linked nor shipped here. Put its `.so` and `cyboman-fsr4.ini` next to `totk`. Its default `Mode=lossy` is not
+AMD's picture, `Mode=exact` is. Set `MenuPad=off`: its menu opens with both sticks held in, the press that steps this
+port's performance overlay.
+
 Memory: on Windows the GPU imports guest memory and `GetWriteWatch` tracks the CPU's writes to it. On Linux,
 re-protecting imported memory invalidates the driver's userptr buffer on every submit (about 1.3 ms per 16 MiB on
 amdgpu), and importing pins the pages, which drops their write protection. Each CPU-visible pool therefore gets a

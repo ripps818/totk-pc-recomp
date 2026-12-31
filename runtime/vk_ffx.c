@@ -3,6 +3,11 @@
 // (amd_fidelityfx_upscaler_vk.dll) next to itself. Both are loaded from the executable's folder at run time; no SDK
 // code is compiled in, only the descriptor layouts of ffx_api_min.h.
 //
+// AMD ships no Linux library. There amd_fidelityfx_upscaler_vk.so next to the executable is opened instead: a library
+// of the player's that exports the same ffx-api entry points itself, so there is no loader. Written against Cyboman FSR
+// 4 (https://github.com/zgauthier2000/fsr4-shader-performance-overrides, GPL-2.0), which is not part of this project:
+// it is never linked, copied or shipped.
+//
 // The upscaler DLL offers several versions (FSR 4.x, FSR 3.1.x) and decides by itself which ones a device can run:
 // vk_ffx_init lists them and pins the newest 4.x. A device the DLL offers no FSR 4 for runs without the upscaler (the
 // log and the menu say so): FSR 3.1 is scene_upscaler = fsr3, built from the SDK 1.1.4 sources (vk_fsr3.cpp), not a
@@ -20,26 +25,26 @@
 #include "cfg.h"
 #include "host.h"
 
-#ifndef _WIN32
-int vk_ffx_wanted(void) { return 0; }
-void vk_ffx_device_exts(const VkExtensionProperties *have, uint32_t nhave, const char **ext, uint32_t *n, uint32_t max) {
-    (void)have, (void)nhave, (void)ext, (void)n, (void)max;
-}
-void vk_ffx_init(void) {}
-int vk_ffx_tried(void) { return 0; }
-int vk_ffx_available(void) { return 0; }
-int vk_ffx_dispatch(VkCommandBuffer cb, const VkFfxDispatch *d) { return (void)cb, (void)d, 0; }
-void vk_ffx_release(void) {}
-const char *vk_ffx_version(void) { return ""; }
-#else
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "ffx_api_min.h"
+#include "platform/platform.h"
 
+// The state the input images are declared in; they are in VK_IMAGE_LAYOUT_GENERAL. AMD's backend maps GENERIC_READ to
+// that layout. The Linux library reads GENERIC_READ's copy bit as TRANSFER_SRC_OPTIMAL and maps COMMON to GENERAL.
+#ifdef _WIN32
 #define FFX_LOADER L"amd_fidelityfx_loader_vk.dll"
+#define FFX_IN_STATE FFX_API_RESOURCE_STATE_GENERIC_READ
+typedef HMODULE LibHandle;
+#else
+#define FFX_IN_STATE FFX_API_RESOURCE_STATE_COMMON
+typedef void *LibHandle;
+#endif
 #define FFX_MAX_VERSIONS 16
 // The SDK's Vulkan backend writes a dispatch's descriptor sets and constants into rings this deep and frees the views
 // of the dispatch that many back without knowing the GPU (FFX_MAX_QUEUED_FRAMES in the SDK's ffx_types.h, as
@@ -47,7 +52,7 @@ const char *vk_ffx_version(void) { return ""; }
 #define FFX_QUEUED 4
 
 static struct {
-    HMODULE dll;
+    LibHandle dll;
     PfnFfxCreateContext create;
     PfnFfxDestroyContext destroy;
     PfnFfxQuery query;
@@ -65,6 +70,7 @@ static struct {
 
 int vk_ffx_wanted(void) { return vk_upscaler_engine() == UPSCALER_FSR4; }
 
+#ifdef _WIN32
 static int loader_load(void) {
     if (F.tried) return F.loaded;
     F.tried = 1;
@@ -90,6 +96,32 @@ static int loader_load(void) {
     }
     return F.loaded = 1;
 }
+#else
+static int loader_load(void) {
+    if (F.tried) return F.loaded;
+    F.tried = 1;
+    char exe[PLAT_PATH_MAX], path[PLAT_PATH_MAX + 48], why[256];
+    if (!plat_exe_path(exe, sizeof exe)) return 0;
+    char *last = plat_last_sep(exe);
+    if (!last) return 0;
+    snprintf(path, sizeof path, "%.*s/" VK_FFX_LINUX_LIB, (int)(last - exe), exe);
+    F.dll = plat_lib_open(path);
+    if (!F.dll) {
+        plat_lib_error(why, sizeof why);
+        rt_log("fsr4: cannot load " VK_FFX_LINUX_LIB " next to totk (%s): the scene upscaler is off", why);
+        return 0;
+    }
+    F.create = (PfnFfxCreateContext)plat_lib_sym(F.dll, "ffxCreateContext");
+    F.destroy = (PfnFfxDestroyContext)plat_lib_sym(F.dll, "ffxDestroyContext");
+    F.query = (PfnFfxQuery)plat_lib_sym(F.dll, "ffxQuery");
+    F.dispatch = (PfnFfxDispatch)plat_lib_sym(F.dll, "ffxDispatch");
+    if (!F.create || !F.destroy || !F.query || !F.dispatch) {
+        rt_log("fsr4: " VK_FFX_LINUX_LIB " lacks the ffx-api entry points: the scene upscaler is off");
+        return 0;
+    }
+    return F.loaded = 1;
+}
+#endif
 
 static int has(const VkExtensionProperties *have, uint32_t nhave, const char *name) {
     for (uint32_t i = 0; i < nhave; i++)
@@ -240,8 +272,8 @@ void vk_ffx_init(void) {
                                         .outputCount = &count, .versionIds = ids, .versionNames = names};
     ffxReturnCode_t r = F.query(NULL, &q.header);
     if (r != FFX_API_RETURN_OK || !count) {
-        rt_log("fsr4: no upscaler for this device (query %u, %llu versions; is amd_fidelityfx_upscaler_vk.dll next to "
-               "totk.exe?): the scene upscaler is off", (unsigned)r, (unsigned long long)count);
+        rt_log("fsr4: no upscaler for this device (query %u, %llu versions; is amd_fidelityfx_upscaler_vk next to "
+               "the game?): the scene upscaler is off", (unsigned)r, (unsigned long long)count);
         return;
     }
     if (count > FFX_MAX_VERSIONS) count = FFX_MAX_VERSIONS;
@@ -273,10 +305,17 @@ int vk_ffx_available(void) { return vk_ffx_wanted() && F.available; }
 
 const char *vk_ffx_version(void) { return F.available ? F.version : ""; }
 
-// Messages from the upscaler (errors and warnings), in UTF-16; into the log as UTF-8.
+// Messages from the upscaler (errors and warnings), in wchar_t; into the log.
 static void on_message(uint32_t type, const wchar_t *msg) {
     char s[512];
+#ifdef _WIN32
     if (!msg || !WideCharToMultiByte(CP_UTF8, 0, msg, -1, s, (int)sizeof s, NULL, NULL)) return;
+#else
+    if (!msg) return;
+    size_t n = 0;
+    for (; msg[n] && n + 1 < sizeof s; n++) s[n] = msg[n] < 0x80 ? (char)msg[n] : '?';
+    s[n] = 0;
+#endif
     rt_log("fsr4: %s: %s", type == FFX_API_MESSAGE_TYPE_ERROR ? "error" : "warning", s);
 }
 
@@ -334,7 +373,7 @@ static uint32_t surface_format(VkFormat f) {
     }
 }
 
-// Every image of the scene upscaler stays in VK_IMAGE_LAYOUT_GENERAL: GENERIC_READ and UNORDERED_ACCESS are the
+// Every image of the scene upscaler stays in VK_IMAGE_LAYOUT_GENERAL: FFX_IN_STATE and UNORDERED_ACCESS are the
 // states the Vulkan backend maps to that layout (ffx_vk.cpp getVKImageLayoutFromResourceState), and it puts each
 // resource back into the state it was given at the end of the dispatch.
 static struct FfxApiResource resource(const VkFfxImage *im, uint32_t usage, uint32_t state) {
@@ -398,9 +437,9 @@ int vk_ffx_dispatch(VkCommandBuffer cb, const VkFfxDispatch *d) {
     memset(&u, 0, sizeof u);
     u.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
     u.commandList = (void *)cb;
-    u.color = resource(&d->color, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_GENERIC_READ);
-    u.depth = resource(&d->depth, FFX_API_RESOURCE_USAGE_DEPTHTARGET, FFX_API_RESOURCE_STATE_GENERIC_READ);
-    u.motionVectors = resource(&d->mv, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_GENERIC_READ);
+    u.color = resource(&d->color, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_IN_STATE);
+    u.depth = resource(&d->depth, FFX_API_RESOURCE_USAGE_DEPTHTARGET, FFX_IN_STATE);
+    u.motionVectors = resource(&d->mv, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_IN_STATE);
     u.output = resource(&d->out, FFX_API_RESOURCE_USAGE_UAV, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
     // (no reactive or transparency mask: FSR 3.1 gets none either)
     u.jitterOffset = (struct FfxApiFloatCoords2D){d->jx, d->jy};
@@ -435,4 +474,3 @@ void vk_ffx_release(void) {
     if (F.waits) rt_log("fsr4: %llu dispatches waited for an earlier one's submission", (unsigned long long)F.waits);
     destroy();
 }
-#endif

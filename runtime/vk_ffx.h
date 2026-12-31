@@ -1,8 +1,11 @@
 // AMD FSR 4 (vk_ffx.c), the fourth engine of vk_dlaa.c's scene upscaler (scene_upscaler = fsr4): the frame DLSS and
 // FSR 3.1 get goes to FSR 4 through AMD's FSR SDK 2.4 signed libraries, amd_fidelityfx_loader_vk.dll and
-// amd_fidelityfx_upscaler_vk.dll next to the executable. Windows only; elsewhere every call does nothing.
+// amd_fidelityfx_upscaler_vk.dll next to the executable. On Linux, where AMD ships none, through a library of the
+// player's with the same interface, VK_FFX_LINUX_LIB next to the executable.
 #pragma once
 #include "vk.h"
+
+#define VK_FFX_LINUX_LIB "amd_fidelityfx_upscaler_vk.so"
 
 // FSR 4 is the scene upscaler picked at start (vk_dlaa.c vk_upscaler_engine); the device may still lack it.
 int vk_ffx_wanted(void);
@@ -10,7 +13,7 @@ int vk_ffx_wanted(void);
 // the list when the device has them; their feature structures are chained there.
 void vk_ffx_device_exts(const VkExtensionProperties *have, uint32_t nhave, const char **ext, uint32_t *n, uint32_t max);
 void vk_ffx_init(void);      // vk_dlaa.c vk_dlaa_init, after the device exists: loads the loader and pins FSR 4
-int vk_ffx_tried(void);      // vk_ffx_init ran (FSR 4 picked at start, on Windows)
+int vk_ffx_tried(void);      // vk_ffx_init ran (FSR 4 picked at start)
 int vk_ffx_available(void);  // vk_ffx_init found FSR 4 for this device
 
 typedef struct {   // one image FSR reads or writes, in VK_IMAGE_LAYOUT_GENERAL, level 0 and layer 0

@@ -80,7 +80,7 @@ const char *cfg_scene_upscaler(void);
 // vk_dlaa.c, the 3D scene upscaler (scene_upscaler): the engine picked at start (UPSCALER_*),
 // 1 while the settings still name it (the menu switches it off at once), the engine that is running (it
 // ran and has not failed; 0 none), and why an engine cannot run here (UPSCALER_MISSING_*, 0 it can).
-// UPSCALER_FSR4 is AMD's FSR 4 from its FSR SDK libraries (vk_ffx.c), Windows only (UPSCALER_MISSING_OS elsewhere).
+// UPSCALER_FSR4 is AMD's FSR 4 from its FSR SDK libraries, on Linux from a library of the player's (vk_ffx.c).
 // UPSCALER_XESS is Intel's XeSS from its XeSS SDK library (vk_xess.c). The SDK's Vulkan API (xess_vk.h) is cross-
 // platform, but Intel ships only a Windows libxess.dll today; no native libxess.so exists (intel/xess#71), so XeSS
 // reports UPSCALER_MISSING_OS on Linux until Intel publishes one. On Windows it runs on any recent Arc/NVIDIA/AMD GPU.

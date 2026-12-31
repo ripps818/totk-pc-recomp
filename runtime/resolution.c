@@ -43,6 +43,7 @@
 #include "mods.h"
 #include "ov.h"
 #include "platform/platform.h"
+#include "vk_ffx.h"
 
 static void vert_plus_init(double ratio_over_16x9);
 
@@ -105,21 +106,21 @@ int res_dlss_dll(void) {
 }
 
 // AMD's FSR 4 (vk_ffx.c) loads amd_fidelityfx_loader_vk.dll from the folder of totk.exe, which finds
-// amd_fidelityfx_upscaler_vk.dll next to itself; both come from the setup's FSR step. Windows only: AMD ships no Linux
-// libraries.
+// amd_fidelityfx_upscaler_vk.dll next to itself; both come from the setup's FSR step. AMD ships no Linux
+// libraries; there it is one of the player's with the same interface, VK_FFX_LINUX_LIB.
 static int ffx_dlls(void) {
-#ifdef _WIN32
     char exe[1024], path[1024 + 48];
     if (!plat_exe_path(exe, sizeof exe)) return 1;
     char *last = plat_last_sep(exe);
     if (!last) return 1;
+#ifdef _WIN32
     snprintf(path, sizeof path, "%.*s/amd_fidelityfx_loader_vk.dll", (int)(last - exe), exe);
     if (!plat_file_exists(path)) return 0;
     snprintf(path, sizeof path, "%.*s/amd_fidelityfx_upscaler_vk.dll", (int)(last - exe), exe);
-    return plat_file_exists(path);
 #else
-    return 0;
+    snprintf(path, sizeof path, "%.*s/" VK_FFX_LINUX_LIB, (int)(last - exe), exe);
 #endif
+    return plat_file_exists(path);
 }
 
 int res_ffx_dlls(void) {
@@ -150,7 +151,7 @@ int res_xess_lib(void) {
 }
 
 // The engine picked at start can run, as far as is known before the device exists: DLSS needs its DLL (dlss_dll), FSR
-// 4 AMD's two libraries (ffx_dlls), XeSS Intel's libxess (xess_lib); FSR 3.1 is built in (vk_fsr3.cpp). Off: nothing.
+// 4 its library (ffx_dlls), XeSS Intel's libxess (xess_lib); FSR 3.1 is built in (vk_fsr3.cpp). Off: nothing.
 static int upscaler_ready(void) {
     int e = vk_upscaler_engine();
     return e == UPSCALER_DLSS ? res_dlss_dll() : e == UPSCALER_FSR4 ? res_ffx_dlls()

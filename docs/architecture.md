@@ -167,7 +167,8 @@ Every guest thread is a host thread. TotK assumes Horizon's scheduler: three app
   (`vk_ffx.c`, Windows) is AMD's FSR SDK 2.4 signed libraries: `amd_fidelityfx_loader_vk.dll` is loaded at run time from
   the executable's folder and finds `amd_fidelityfx_upscaler_vk.dll` next to it; only the descriptor layouts of
   `ffx_api_min.h` are compiled in. At start the upscaler versions the libraries offer for the device are listed and the
-  newest FSR 4 is pinned; without one the scene upscaler stays off (no FSR 3 from the libraries). `vk_device.c` enables
+  newest FSR 4 is pinned (on Linux, where AMD ships no library, the same interface is taken from a third-party
+  `amd_fidelityfx_upscaler_vk.so` next to `totk`, [building.md](building.md)); without one the scene upscaler stays off (no FSR 3 from the libraries). `vk_device.c` enables
   `VK_KHR_cooperative_matrix` and `VK_EXT_shader_float8` with their features when FSR 4 is picked and the device has
   them. Both hold one context per output size, made again when it changes.
 - Occlusion queries never block the CPU; a result that is not ready counts as visible.

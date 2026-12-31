@@ -651,8 +651,8 @@ static void row_hud_width(void) {
 // The 3D scene upscaler (vk_dlaa.c): off, NVIDIA DLSS, AMD FSR 3.1 or AMD FSR 4, Intel XeSS. An engine that cannot
 // run here is left out of the steps, and the note under the value says why; a totk.ini that names it anyway shows it,
 // with the same note. Unselected XeSS hides its missing-library note so players without libxess.dll do not see it under
-// other choices, while DLSS and FSR 4 keep theirs. FSR 4 and XeSS are Windows only (AMD and Intel ship no Linux
-// libraries): elsewhere they are left out without a note.
+// other choices, while DLSS and FSR 4 keep theirs. XeSS is Windows only (Intel ships no Linux library):
+// elsewhere it is left out without a note.
 // Returns the value the settings name ("off", "dlss", "fsr3", "fsr4", "xess"; without scene_upscaler, dlaa = 1 is "dlss").
 static const char *row_scene_upscaler(void) {
     enum { N = 5 };
