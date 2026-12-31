@@ -72,6 +72,8 @@ typedef struct {
 enum { VK_JOB_CONTACT, VK_JOB_DLSS_MASK, VK_JOB_DLSS, VK_JOB_FG_HUD };
 typedef struct VkExecJob {
     const void *op;                      // vk_exec.c: the op it precedes in a scanned submission
+    uint32_t pos;                        // vk_exec.c: that op's position (VkExec.pos before it), what run_job matches:
+                                         // a called recording replayed twice has the same op addresses twice
     int kind;                            // VK_JOB_*
     int chunk;                           // vk_exec.c: the chunk that holds the op
     VkExecTarget scene, depth;           // contact: the scene colour and the linear depth; DLSS: the light target to copy
@@ -79,6 +81,7 @@ typedef struct VkExecJob {
                                          // frame generation: the picture to copy
     VkExecTarget sun;                    // contact: the half-resolution lighting target whose alpha is sun visibility
                                          // (no img: none in this frame)
+    VkTextureRef encl;                   // contact: the enclosure cube, if still live at execution
     float pc[16];                        // the march's push constants
 } VkExecJob;
 
@@ -180,19 +183,25 @@ typedef struct VkExec {
     uint8_t bmerge, pass_storage, pass_merged;
     const void *bm_vs;                   // merge_guard's memo: vertex shader, texture bind serial, pass serial, answer
     uint32_t bm_serial, bm_pass, bm_hit;
-    uint32_t tex_serial, pass_serial;    // bumped by every texture or image bind and pass begin
+    uint32_t tex_serial, fs_tex_serial, pass_serial;    // bumped by texture/image binds, FS texture binds and pass begin
     // TOTK_BIND_INC (vk_exec_draw.c): the slots the bind ops changed since this context's last prepared draw, cleared
     // by that draw; vk_exec_draw_new_cb and copy_state set every bit. pipe_gen: bumped by every write that changes
     // pipe (the state object and vertex input binds, OP_DEPTH_CLAMP, OP_RASTER_DISCARD, the target formats of
     // resolve_rt, copy_state); an equal value says pipe holds what it held then. fbl_serial: bumped whenever the images
     // in the feedback layout (fbl_img, nfbl) may have changed. Outside the copied state: each context counts its own.
+    // pipe_dyn: the part of pipe_gen's bumps that changed only fields the pipeline key leaves out (pipe.ds, and pipe.poly
+    // with its polygon mode unchanged: vk_pipeline.c gkey_fill reads neither), so pipe_gen - pipe_dyn moves with every
+    // write a pipeline may depend on (TOTK_PIPE_KEYGEN, vk_exec_draw.c prepare_draw).
     VkExecDirty dirt;
-    uint64_t pipe_gen;
+    uint64_t pipe_gen, pipe_dyn;
     uint32_t fbl_serial;
 
-    // ---- vk_exec_xfer.c: the occlusion query of the open pass and the queries closed since the last report or reset
+    // ---- vk_exec_xfer.c: the occlusion query of the open pass and the queries closed since the last flush
     int oq_open;                         // slot of the active query, -1 none
     uint32_t *oq_seg, oq_nseg, oq_capseg;
+    uint32_t oq_seg_base;                // start of current segment inside oq_seg
+    void *oq_ops;                        // batched OqOp entries flushed at submission/chunk end
+    uint32_t oq_nops, oq_capops;
     int oq_lost;                         // the segment missed a draw (ring full)
 
     struct VkExecDraw *draw;             // vk_exec_draw.c, made on the context's first draw op
@@ -242,6 +251,7 @@ void vk_exec_draw_new_cb(VkExec *ex);
 // the start of each submission (vk_exec_record) into vk_drawcut, which the other threads only read.
 extern int vk_drawcut;
 void vk_exec_drawcut_begin(void);
+void vk_exec_draw_flush(VkExec *ex);   // after a submission's or a chunk's recording: per-context counters into the summaries
 // Everything a context's next draw reads may differ from its last prepared draw's (VkExec.dirt, pipe_gen, fbl_serial):
 // its bound state was replaced or its command buffer state lost.
 static inline void vk_exec_dirty_all(VkExec *ex) {
@@ -269,9 +279,9 @@ void vk_hdr_draw(VkExec *ex, const VkPipeInfo *info);
 // Scissor 0 clipped to the render area of the open pass; extent 0: nothing to draw.
 VkRect2D vk_exec_scissor(const VkExec *ex);
 void vk_exec_noatt_dims(const VkExec *ex, uint32_t *w, uint32_t *h);   // pass size when no attachment is set
-// 1: every target of the current pass (any 1: at least one, and not only the depth target while a colour target is
-// rendered for the first time) was rendered in the previous presented frame (per-frame targets); 0 otherwise, or when
-// the pass has none.
+// Normally every target must have been rendered last frame to skip a pending draw. With any, one suffices.
+// A recent depth alone cannot qualify new colour targets or, with pipe_icon_wait, square D32 passes
+// with two or more colour targets.
 int vk_exec_targets_recent(VkExec *ex, int any);
 // The current pass's targets with their formats, extents and the frames they were last rendered in (diagnostics).
 void vk_exec_targets_describe(VkExec *ex, char *buf, size_t cap);

@@ -21,8 +21,12 @@ void opt_end(void);
 void opt_reserve_bottom(float h);
 // The height opt_reserve_bottom keeps free, for a tab that lays out its own panes (ui/amiibo_page.cpp).
 float opt_bottom(void);
+// Connect a custom control to the page's description pane and focus requests.
+void opt_custom_item(const char *id, const char *description);
 // The next page's first row takes the controller's cursor (opening the menu, switching tabs).
 void opt_focus_first(void);
+// Reopening the menu: the row that had the cursor takes it again, scrolled into view; the first row if none did.
+void opt_focus_restore(void);
 // The row of key (or button id) takes the cursor, scrolled into view, when it is next drawn.
 void opt_focus_key(const char *key);
 // The next row is greyed out like one the environment fixes, with note under its label and in its description.
@@ -50,9 +54,9 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
 bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value = "");
 // A row whose label, value, note (under the value) and description are text, not catalog ids: a mod's folder name.
 // Returns 2 (A / click), -1 / +1 (left / right), 3 / 4 (move up / down: the top / left face buttons, Ctrl+Up /
-// Ctrl+Down, the drawn arrows; movable rows only) or 0.
+// Ctrl+Down, the drawn arrows; movable rows only) or 0. arrows: a stepper, < value >.
 int opt_text_row(const char *id, const char *label, const char *value, const char *note, const char *desc,
-                 bool movable);
+                 bool movable, bool arrows = false);
 // Rows and text that are not settings of the cfg table: a label and description of the caller's own (the cheats of
 // the cheat files). opt_toggle_text shows on / off (value: shown instead, NULL for On / Off) and returns true on A, a
 // click, left or right; the caller changes its state. id: unique on the page, the environment check uses it.

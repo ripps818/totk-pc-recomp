@@ -40,6 +40,8 @@ static const char *const known[] = {
     "ABILITY_GUARD",
     "AB_ORDER",
     "ADDR_REPORT",
+    "ADRENO_TERRAIN",
+    "AI_TURN_FIX",
     "AMIIBO_DIR",
     "ANISO",
     "ANV_VS_BARRIER",
@@ -49,6 +51,7 @@ static const char *const known[] = {
     "ASPECT_PATCH",
     "ASSUME_FOCUS",
     "ASTC",
+    "ASTC_BAND",
     "ASTC_BC",
     "ASTC_TIME",
     "ASYNC_PREEMPT",
@@ -63,8 +66,8 @@ static const char *const known[] = {
     "BARRIER_MERGE",
     "BIND_A",
     "BIND_B",
-    "BIND_DIRTY",
     "BIND_DOWN",
+    "BIND_FAST",
     "BIND_INC",
     "BIND_L",
     "BIND_LCLICK",
@@ -105,6 +108,7 @@ static const char *const known[] = {
     "CORE_DIAG",
     "CRIT",
     "CRIT_OUT",
+    "CUBEMAP_DIV",
     "DEMOTE",
     "DESC_TEMPLATE",
     "DESWIZZLE",
@@ -126,9 +130,13 @@ static const char *const known[] = {
     "DLSS",
     "DLSS_CHAR_MASK",
     "DLSS_FIXED_EXPOSURE",
+    "DLSS_LOD_BIAS",
     "DLSS_PRESET",
     "DLSS_REACTIVE",
     "DRAWCUT",
+    "DRAWPLAN_CHECK",
+    "DRAW_DISTANCE",
+    "DRAW_MEMO",
     "DUMP",
     "DUMP_BUF",
     "DUMP_DIR",
@@ -136,7 +144,9 @@ static const char *const known[] = {
     "DYNAMIC_RES",
     "DYN_DELTA",
     "EXEFS",
+    "EXIT_BUTTONS",
     "FEEDBACK",
+    "FG_ASYNC_FLIP",
     "FG_DEBUG",
     "FG_OBJECTS",
     "FG_SHOT",
@@ -204,12 +214,17 @@ static const char *const known[] = {
     "HDR_UI_NITS",
     "HEAP_LAZY",
     "HIGHFPS_FIX",
+    "HORSE_SPUR_CHIME_FIX",
     "HOST_CHECKPOINT",
     "HUD_WIDTH",
+    "INJECT_US",
+    "INJ_GUEST",
+    "INJ_REPLAY",
     "INPUT",
     "INPUT_RECORD",
     "INPUT_SCRIPT",
     "KSPIN_US",
+    "KWORK",
     "LANG",
     "LIB_PREBUILD",
     "LIB_PREBUILD_KEEP",
@@ -235,6 +250,7 @@ static const char *const known[] = {
     "MENU_TEST_SET",
     "MINIMAL_LAYOUT",
     "MIRROR_GAP",
+    "MIRROR_LAZY",
     "MODS_DIR",
     "MODS_DISABLED",
     "MODS_NO_CODE",
@@ -269,6 +285,7 @@ static const char *const known[] = {
     "ONE_PER_CORE",
     "OPERATION_MODE",
     "OPTREF_GUARD",
+    "OQ_BATCH",
     "OUTPUT_RES",
     "PAD_BACKGROUND",
     "PAD_LAYOUT",
@@ -280,9 +297,12 @@ static const char *const known[] = {
     "PCSS_K",
     "PERF_CENSUS",
     "PERF_OVERLAY",
+    "PERF_OVERLAY_PAD",
     "PERF_SLOW_MS",
     "PIPELINE_CACHE",
     "PIPE_CACHE_LOCK",
+    "PIPE_ICON_WAIT",
+    "PIPE_KEEP",
     "PIPE_MEMO",
     "PIPE_PREBUILD",
     "PIPE_SAVE_QUIET",
@@ -293,6 +313,7 @@ static const char *const known[] = {
     "PLUGIN_TRACE",
     "POINTER_IMAGE",
     "POOL_FINI_MARKER",
+    "PRESENT_READY",
     "PREWARM_XLATE",
     "PROBE_MOVIE",
     "PROBE_MOVIE_BENCH",
@@ -303,17 +324,20 @@ static const char *const known[] = {
     "PROFILE_FRAMES",
     "PROFILE_MAIN",
     "PROFILE_RENDER",
+    "PROG_TRIM",
     "PROMPTS",
     "PUSH_SKIP",
     "PUSH_STAGE",
     "QUICKLOAD_KEY",
     "QUICKSAVE",
     "QUICKSAVE_KEY",
+    "QUICKSAVE_POLL",
     "RDOC",
     "RDOC_DIR",
     "RDOC_DLL",
     "REALTIME",
     "REC_ASYNC",
+    "REC_COPY",
     "REC_END",
     "REC_SPIN_US",
     "REEXEC",
@@ -349,6 +373,7 @@ static const char *const known[] = {
     "SHADER_MEMO",
     "SHADER_OVERRIDE",
     "SHADOW",
+    "SHADOW_CASCADE_BLEND",
     "SHADOW_DEFER",
     "SHADOW_RANGE",
     "SHADOW_RES",
@@ -362,9 +387,14 @@ static const char *const known[] = {
     "SHOTS_FULL",
     "SHUTTER_FIX",
     "SKIP_CS",
+    "SKIP_FS",
+    "SKIP_VS",
     "SPEED_PROBE",
     "SPIN",
     "SPIN_HANDOFF_US",
+    "SPLIT_ALT",
+    "SPLIT_ALT_DRAWS",
+    "SPLIT_ALT_US",
     "SPLIT_DRAWS",
     "SPLIT_US",
     "STICK_DEADZONE",
@@ -372,18 +402,23 @@ static const char *const known[] = {
     "SWKBD_ANSWER",
     "SWKBD_TEST",
     "SYNC_AHEAD",
+    "SYNC_AHEAD_PARTS",
     "TEST_OOM",
     "TEST_PAD",
     "TEST_PAD_RUMBLE_MS",
+    "TEST_PAD_STALL",
     "TEST_PREPARE_SHADERS",
+    "TEXCHK_PUSH",
     "TEX_ALIAS",
     "TEX_BLOCK_MIB",
     "TEX_HEAP_EXTRA_MB",
     "TEX_LOD_BIAS",
     "TEX_MEMO",
+    "TEX_RAW",
     "TEX_RELEASED_MIB",
     "TEX_VRAM_PRESSURE",
     "TIMER_1MS",
+    "TOGGLE_ZL",
     "TRACE",
     "TXD_TRANSPOSE",
     "UBO_SNAPSHOT",
@@ -391,11 +426,12 @@ static const char *const known[] = {
     "UB_OVERLAY_OUT",
     "UB_REUSE",
     "UPSCALER",
-    "USNAP_HINT",
+    "USNAP_FAST",
     "VB_USED",
     "VERT_PLUS",
     "VK_DYN_A2C",
     "VK_DYN_VERTEX",
+    "VK_FILL_LIMIT_MIB",
     "VK_NO_FLOAT64",
     "VK_NO_HOST_IMPORT",
     "VK_PRESENT",
@@ -418,7 +454,9 @@ static const char *const known[] = {
     "WALK_SCALE",
     "WB_EAGER",
     "WB_EXACT",
+    "WB_FAST",
     "WB_FENCE_LIMIT",
+    "WB_GRASS_LAG",
     "WB_MERGE",
     "WINDOW_SIZE",
     "XLATE",
@@ -438,11 +476,13 @@ static const struct { const char *key, *section; } sections[] = {
     {"FRAME_GEN_HOLD", "frame rate"},
     {"REALTIME", "frame rate"},
     {"CLOTH_REALTIME", "frame rate"},
+    {"AI_TURN_FIX", "frame rate"},
     {"HIGHFPS_FIX", "frame rate"},
     {"CLIMB_FIX", "frame rate"},
     {"AUDIO_DRAIN_FIX", "frame rate"},
     {"SHUTTER_FIX", "frame rate"},
     {"LIGHTNING_FIX", "frame rate"},
+    {"HORSE_SPUR_CHIME_FIX", "frame rate"},
     {"FULLSCREEN", "display"},
     {"WINDOW_SIZE", "display"},
     {"PERF_OVERLAY", "display"},
@@ -453,6 +493,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"UPSCALER", "display"},
     {"HUD_WIDTH", "display"},
     {"SHARPNESS", "display"},
+    {"DRAW_DISTANCE", "display"},
     {"DYNAMIC_RES", "display"},
     {"ASPECT", "display"},
     {"MOVIE_ASPECT", "display"},
@@ -478,6 +519,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"DLSS_PRESET", "display"},
     {"DLSS_CHAR_MASK", "display"},
     {"DLSS_FIXED_EXPOSURE", "display"},
+    {"DLSS_LOD_BIAS", "display"},
     {"DLAA_EFFECTS_AFTER", "display"},
     {"REFLEX", "display"},
     {"FXAA", "display"},
@@ -489,6 +531,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"CONSOLE", "diagnostics"},
     {"SHADOW_SCALE", "display"},
     {"SHADOW_RANGE", "display"},
+    {"SHADOW_CASCADE_BLEND", "display"},
     {"GRASS_RANGE", "display"},
     {"CONTACT_SHADOWS", "display"},
     {"PCSS", "display"},
@@ -521,6 +564,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"GYRO_BIAS_PAD", "input"},
     {"PAD_BACKGROUND", "input"},
     {"PAD_LAYOUT", "input"},
+    {"PERF_OVERLAY_PAD", "input"},
     {"PROMPTS", "input"},
     {"STICK_DEADZONE", "input"},
     {"LSTICK_DEADZONE", "input"},
@@ -533,10 +577,12 @@ static const struct { const char *key, *section; } sections[] = {
     {"QUICKSAVE", "input"},
     {"QUICKSAVE_KEY", "input"},
     {"QUICKLOAD_KEY", "input"},
+    {"EXIT_BUTTONS", "input"},
     {"MOUSE_MODE", "input"},
     {"MOUSE_SENS", "input"},
     {"MOUSE_AIM_SCALE", "input"},
     {"WALK_KEY", "input"},
+    {"TOGGLE_ZL", "input"},
     {"WALK_SCALE", "input"},
     {"FREECAM_PATCH", "input"},
     {"FREECAM_PAD", "input"},
@@ -575,6 +621,7 @@ static const struct { const char *key, *section; } sections[] = {
     {"TIMER_1MS", "performance"},
     {"PIPE_WAIT", "performance"},
     {"PIPE_SKIP", "performance"},
+    {"PIPE_ICON_WAIT", "performance"},
     {"BARRIER_MERGE", "performance"},
     {"LIB_PREBUILD", "performance"},
     {"LIB_PREBUILD_THREADS", "performance"},
@@ -583,12 +630,16 @@ static const struct { const char *key, *section; } sections[] = {
     {"GPL", "performance"},
     {"ASTC", "performance"},
     {"MEMORY", "performance"},
+    {"MIRROR_LAZY", "performance"},
+    {"CUBEMAP_DIV", "performance"},
     {"TEX_ALIAS", "performance"},
     {"TEX_VRAM_PRESSURE", "performance"},
     {"TEX_RELEASED_MIB", "performance"},
+    {"TEX_RAW", "performance"},
     {"TEX_BLOCK_MIB", "performance"},
     {"VMA_BLOCK_MIB", "performance"},
     {"ASTC_BC", "performance"},
+    {"ASTC_BAND", "performance"},
     {"LOD_GUARD", "performance"},
     {"FIX_C0", "performance"},
     {"FIX_ZERO", "performance"},
@@ -598,8 +649,14 @@ static const struct { const char *key, *section; } sections[] = {
     {"PIPE_MEMO", "performance"},
     {"MEMX", "performance"},
     {"BIND_INC", "performance"},
-    {"BIND_DIRTY", "performance"},
+    {"BIND_FAST", "performance"},
+    {"DRAW_MEMO", "performance"},
+    {"USNAP_FAST", "performance"},
+    {"PIPE_KEEP", "performance"},
+    {"PROG_TRIM", "performance"},
+    {"REC_COPY", "performance"},
     {"TEX_MEMO", "performance"},
+    {"TEXCHK_PUSH", "performance"},
     {"VB_USED", "performance"},
     {"DESC_TEMPLATE", "performance"},
     {"SYNC_AHEAD", "performance"},
@@ -624,6 +681,8 @@ static const struct { const char *key, *section; } sections[] = {
     {"WB_MERGE", "diagnostics"},
     {"WB_EXACT", "diagnostics"},
     {"WB_EAGER", "diagnostics"},
+    {"WB_FAST", "diagnostics"},
+    {"WB_GRASS_LAG", "diagnostics"},
     {"MV_SURVEY", "diagnostics"},
     {"PLUGIN_TRACE", "diagnostics"},
     {"GAMEPLAY_TWEAKS_ENABLED", "gameplay tweaks"},
@@ -658,15 +717,17 @@ static const CfgMeta metas[] = {
     {"OUTPUT_RES", "1920x1080", NULL, RESTART},
     {"RENDER_SCALE", "game", "game|50|67|75|100|125|150|200", RESTART},
     {"HUD_WIDTH", "full", "full|21:9|16:9", RESTART},
+    {"DRAW_DISTANCE", "off", "off|subtle|balanced|extended", RESTART},
     {"DYNAMIC_RES", "1", "0|1", LIVE},   // resolution.c res_dynres_live
     {"UPSCALER", "fsr", "fsr|bilinear", LIVE},
     {"SHARPNESS", "80", "0..100", LIVE},
-    {"SCENE_UPSCALER", "off", "off|dlss|fsr3|fsr4", RESTART},
+    {"SCENE_UPSCALER", "off", "off|dlss|fsr3|fsr4|xess", RESTART},
     {"DLAA", "0", "0|1", RESTART},
     {"DLSS", "dlaa", "dlaa|quality|balanced|performance|ultra_performance", LIVE},
     {"FSR_SHARPNESS", "80", "0..100", LIVE},   // vk_dlaa.c fsr_evaluate
     {"DLSS_PRESET", "default", "default|k|j", LIVE},
     {"DLSS_FIXED_EXPOSURE", "0", "0|1", LIVE},
+    {"DLSS_LOD_BIAS", "-1", "-1..0", LIVE},   // vk_dlaa.c dlss_mode
     {"DLAA_EFFECTS_AFTER", "0", "0|1", LIVE},
     {"DLSS_CHAR_MASK", "65", "0|35|65|100", LIVE},
     {"REFLEX", "off", "off|auto|on|boost", RESTART},
@@ -693,24 +754,28 @@ static const CfgMeta metas[] = {
     {"SHADOW_RES", "game", "game|256|512|768|1024|1536|2048", RESTART},
     {"SHADOW_SCALE", "1", "1..4", RESTART},
     {"SHADOW_RANGE", "100", "50..400", RESTART},
+    {"SHADOW_CASCADE_BLEND", "0", "0|1", RESTART},
     {"GRASS_RANGE", "100", "50..400", RESTART},
     {"CONTACT_SHADOWS", "0", "0..100", RESTART},
     {"PCSS", "0", "0..200", RESTART},
     // Game
-    {"FPS_LIMIT", "60", "30|40|45|60|90|120|144|display", LIVE},
+    {"FPS_LIMIT", "60", "30|40|45|60|72|80|90|120|144|display", LIVE},
     {"FPS60", "1", "0|1", LIVE},
     {"FRAME_QUEUE", "0", "0|1", LIVE},
     {"FRAME_GEN", "off", "off|fsr3", LIVE},   // the generator; vk_fg.cpp vk_fg_engine maps it
     {"FRAME_GEN_HOLD", "0", "0|1", LIVE},
+    {"FG_ASYNC_FLIP", "0", "0|1", RESTART},   // vk_backend.c / gfx_present.c: decouple FG flip pacing from blit submission
     {"REALTIME", "1", "0|1", RESTART},
     {"CLOTH_REALTIME", "1", "0|1", RESTART},
     {"MODS_REBUILD", "auto", "auto|off", RESTART},
     {"MODS_WITHOUT_CODE", "0", "0|1", RESTART},   // 1: a mod is used without the code module it cannot run (mods.c)
+    {"AI_TURN_FIX", "1", "0|1", RESTART},   // romfs.c: 1.2.1 Colgera turn rate
     {"HIGHFPS_FIX", "1", "0|1", RESTART},
     {"CLIMB_FIX", "1", "0|1", RESTART},
     {"AUDIO_DRAIN_FIX", "1", "0|1", RESTART},
     {"SHUTTER_FIX", "1", "0|1", RESTART},
     {"LIGHTNING_FIX", "1", "0|1", RESTART},
+    {"HORSE_SPUR_CHIME_FIX", "1", "0|1", RESTART},
     {"LANG", "", "ja|en-US|fr|de|it|es|zh-CN|ko|nl|pt|ru|zh-TW|en-GB|fr-CA|es-419|zh-Hans|zh-Hant|pt-BR", RESTART},
     {"OPERATION_MODE", "docked", "docked|handheld", RESTART},
     {"ASSUME_FOCUS", "1", "0|1", LIVE},   // read on every focus change (ov_system.c)
@@ -734,8 +799,9 @@ static const CfgMeta metas[] = {
     {"GYRO_BIAS_PAD", "", NULL, RESTART},
     {"RUMBLE_TRIGGERS", "0", "0|1", LIVE},
     {"PAD_LAYOUT", "auto", "auto|nintendo|xbox", LIVE},
+    {"PERF_OVERLAY_PAD", "default", "default|none", LIVE},
     {"PAD_BACKGROUND", "auto", "auto|0|1", RESTART},   // input.c start: SDL's background joystick events (#971, #1462)
-    {"PROMPTS", "nintendo", "nintendo|xbox|playstation|pc", RESTART},
+    {"PROMPTS", "live", "nintendo|xbox|playstation|pc|auto|live", RESTART},
     {"STICK_DEADZONE", "8", "0..50", LIVE},
     {"STICK_SENS", "1", "0.1..3", RESTART},
     {"LSTICK_DEADZONE", "", "0..50", LIVE},
@@ -751,7 +817,9 @@ static const CfgMeta metas[] = {
     // Half-Life's keys; a key name or none
     {"QUICKSAVE_KEY", "f6", NULL, LIVE},
     {"QUICKLOAD_KEY", "f7", NULL, LIVE},
+    {"EXIT_BUTTONS", "0", "0|1", RESTART},   // exit_buttons.c: Exit to Desktop on the System tab (patch set, 1.4.3)
     {"WALK_KEY", "none", NULL, LIVE},
+    {"TOGGLE_ZL", "0", "0|1", LIVE},
     {"WALK_SCALE", "0.51", "0.2..0.9", LIVE},
     // freecam.c: the patch set of its hook (off: the game's camera code as shipped), then the combo and key that step it
     {"FREECAM_PATCH", "0", "0|1", RESTART},
@@ -776,7 +844,7 @@ static const CfgMeta metas[] = {
     // paths. A rebuild of the atlas reads it, so a change shows on the next window size or language switch.
     {"MENU_FONT_FONTCONFIG", "1", "0|1", LIVE},
     {"AMIIBO_DIR", "", NULL, LIVE},
-    // Discord Rich Presence (discord_rpc.c): off by default, the Menu tab of the settings menu switches it.
+    // Discord Rich Presence (discord_rpc.c): off by default, the Game tab of the settings menu switches it.
     {"DISCORD_RPC", "0", "0|1", LIVE},
     {"DISCORD_APP_ID", "1567232599846293504", NULL, LIVE},
     {"DISCORD_IMAGE", "totk_512x512", NULL, LIVE},
@@ -796,12 +864,14 @@ static const CfgMeta metas[] = {
     {"REPLAY_QUEUE_POOL_FINI", "1", "0|1", RESTART},
     {"REPLAY_QUEUE_WRITE_TEXELS", "1", "0|1", RESTART},
     {"SYNC_AHEAD", "1", "0|1|check", RESTART},
+    {"OQ_BATCH", "1", "0|1", RESTART},
     {"SHADOW_DEFER", "1", "0|1", RESTART},
     {"FREE_CORES", "0", "0|1", RESTART},
     {"TIMER_1MS", "1", "0|1", RESTART},
     // shaders and pipelines
     {"PIPE_WAIT", "default", "default|draw", RESTART},
     {"PIPE_SKIP", "fullscreen", "strict|any|fullscreen", RESTART},
+    {"PIPE_ICON_WAIT", "1", "0|1", RESTART},
     {"BARRIER_MERGE", "1", "0|1", RESTART},
     {"LIB_PREBUILD", "1", "0|1", RESTART},
     {"LIB_PREBUILD_THREADS", "", "1..64", RESTART},
@@ -811,12 +881,17 @@ static const CfgMeta metas[] = {
     // textures and memory
     {"ASTC", "auto", "auto|gpu|native|cpu", RESTART},
     {"MEMORY", "auto", "auto|import|mirror|verify", RESTART},
+    // vk_memory.c lazy granules: 1 copies only the 64 KiB granules of a mirror the replay uses; count and poison test it
+    {"MIRROR_LAZY", "0", "0|1|count|poison", RESTART},
+    {"CUBEMAP_DIV", "0", "0|1|ab", RESTART},   // frame_rate.c: throttle 1.4.3 cubemap/IBL probe updates to 30 Hz
     {"TEX_ALIAS", "1", "0|1", RESTART},
     {"TEX_VRAM_PRESSURE", "90", "0..100", RESTART},
     {"TEX_RELEASED_MIB", "256", "0..65536", RESTART},
+    {"TEX_RAW", "1", "0|1", RESTART},
     {"TEX_BLOCK_MIB", "64", "0..1024", RESTART},
     {"VMA_BLOCK_MIB", "64", "0..1024", RESTART},
     {"ASTC_BC", "", "0|1", RESTART},
+    {"ASTC_BAND", "1", "0|1", RESTART},
     {"ZSTD_NATIVE", "1", "0|1", RESTART},
     {"ZSTD_CHECK", "0", "0|1", RESTART},
     // crash guards: code patch sets (recomp/patches-v*.txt) over game reads that crash on stale data
@@ -833,9 +908,16 @@ static const CfgMeta metas[] = {
     {"SHADER_MEMO", "1", "0|1", RESTART},
     {"PIPE_MEMO", "1", "0|1", RESTART},
     {"MEMX", "1", "0|1|check", RESTART},
-    {"BIND_INC", "0", "0|1|check|ab", RESTART},
-    {"BIND_DIRTY", "0", "0|1|check|ab", RESTART},
+    // The group switches (GROUPS below): a member read takes its group's row when the group is unset (cfg_get)
+    {"BIND_INC", "1", "0|1|check|ab", RESTART},
+    {"BIND_FAST", "1", "0|1|check|ab", RESTART},
+    {"DRAW_MEMO", "1", "0|1|check|ab", RESTART},
+    {"USNAP_FAST", "1", "0|1|check|ab", RESTART},
+    {"PIPE_KEEP", "1", "0|1|check|ab", RESTART},
+    {"PROG_TRIM", "1", "0|1|check|ab", RESTART},
+    {"REC_COPY", "1", "0|1|check|ab", RESTART},
     {"TEX_MEMO", "1", "0|1", RESTART},
+    {"TEXCHK_PUSH", "1", "0|1|check|ab", RESTART},
     {"VB_USED", "1", "0|1", RESTART},
     {"DESC_TEMPLATE", "1", "0|1", RESTART},
     {"PUSH_SKIP", "1", "0|1", RESTART},
@@ -853,6 +935,8 @@ static const CfgMeta metas[] = {
     {"WB_FENCE_LIMIT", "65536", "0..1073741824", RESTART},
     {"WB_MERGE", "1", "0|1", RESTART},
     {"WB_EXACT", "1", "0|1", RESTART},
+    {"WB_FAST", "1", "0|1", RESTART},
+    {"WB_GRASS_LAG", "1", "0|1", RESTART},   // vk_texture.c: previous grass cut map; 0 keeps only the newest copy
     {"WB_EAGER", "1", "0|1|check", RESTART},   // vk_texture.c: part of sync_ahead; 0 and check for comparing
     {"PASS_CRUMBS", "", "0|1", RESTART},   // vk_crumbs.c pass marks; unset: VK_AMD_buffer_marker only
     {"ADDR_REPORT", "0", "0|1", RESTART},   // vk_device.c GPU address map for device faults
@@ -955,13 +1039,14 @@ int cfg_load(const char *path) {
 // The Steam Deck (LCD Jupiter, OLED Galileo; 1280x800, 16:10, 4 Zen 2 cores, RDNA 2 with 8 CUs sharing 16 GB): the game
 // at the screen's 1280x800 with its own 5/6 scene (the aspect patch gives the camera its 16:10, resolution.c, and the
 // romfs-patches-1280x800 overlay the HUD's);
-// fullscreen and vsync, as gamescope composes Game Mode; 40 fps, which divides 40 Hz (and 120 Hz on the OLED).
+// fullscreen and vsync, as gamescope composes Game Mode; Steam Deck LCD (Jupiter) is 60 Hz (40-60 Hz, default 40 fps)
+// while Steam Deck OLED (Galileo) is 90 Hz (default 45 fps, evenly dividing 90 Hz at 2 refreshes per frame).
 // Starting points to replace with measured ones (docs/tester-guide.md, Steam Deck).
 static const struct { const char *key, *value; } DECK[] = {
     {"FULLSCREEN", "1"}, {"WINDOW_SIZE", "1280x800"}, {"OUTPUT_RES", "1280x800"}, {"RENDER_SCALE", "game"},
     {"VK_PRESENT", "fifo"}, {"FPS_LIMIT", "40"},
 };
-static int profile = -1;   // 0 none, 1 Steam Deck
+static int profile = -1;   // 0 none, 1 Steam Deck (LCD/generic), 2 Steam Deck OLED (Galileo)
 
 static int read_line(const char *path, char *out, size_t n) {
     FILE *f = fopen(path, "r");
@@ -972,14 +1057,17 @@ static int read_line(const char *path, char *out, size_t n) {
     return ok;
 }
 
-// The Steam Deck: Valve's board, product Jupiter or Galileo (/sys/class/dmi/id); SteamDeck=1, which Steam sets on it.
+// The Steam Deck: Valve's board, product Galileo (OLED, 2) or Jupiter (LCD, 1) under /sys/class/dmi/id; checked before
+// SteamDeck=1 so OLED still resolves to 2 when Steam sets SteamDeck=1.
 static int on_steam_deck(void) {
-    const char *env = getenv("SteamDeck");
-    if (env && !strcmp(env, "1")) return 1;
     char vendor[64], product[64];
-    return read_line("/sys/class/dmi/id/board_vendor", vendor, sizeof vendor) && !strcmp(vendor, "Valve") &&
-           read_line("/sys/class/dmi/id/product_name", product, sizeof product) &&
-           (!strcmp(product, "Jupiter") || !strcmp(product, "Galileo"));
+    if (read_line("/sys/class/dmi/id/board_vendor", vendor, sizeof vendor) && !strcmp(vendor, "Valve") &&
+        read_line("/sys/class/dmi/id/product_name", product, sizeof product)) {
+        if (!strcmp(product, "Galileo")) return 2;
+        if (!strcmp(product, "Jupiter")) return 1;
+    }
+    const char *env = getenv("SteamDeck");
+    return env && !strcmp(env, "1") ? 1 : 0;
 }
 
 static const char *raw_get(const char *name);
@@ -997,7 +1085,49 @@ static int profile_of(void) {
 
 const char *cfg_device_profile(void) { return profile_of() ? "deck" : "desktop"; }
 
+// Performance switches that only make sense together are set as one group switch (docs/settings.md). The runtime
+// keeps reading each member under its own key (cfg_get("TOTK_SHADER_KEY"), rt_knob("SHADER_KEY")), and the code's
+// comments name the members by those keys; raw_get resolves a member key to its group's, so every member takes the
+// group's value and a member key set in the environment or totk.ini does nothing (the members are not in known[]). A
+// group that keeps a member's name (TOTK_USNAP_FAST, TOTK_BIND_FAST) is not listed for that member. A group neither
+// the environment nor totk.ini sets (or sets empty) takes its metas[] row's default: cfg_get answers the group key and
+// each member key with it, so a member's own fallback (rt_knob's def) never applies and one row turns a group on or
+// off by default. One member reads
+// the group's value differently: bind_dirty (vk_exec_draw.c bind_inc_base) runs its own check, which is bind_inc's
+// check, only under TOTK_BIND_INC=check, where TOTK_BIND_FAST 1 and check both mean check; elsewhere TOTK_BIND_FAST=check
+// runs bind_dirty on (1), so bind_fast's and slot_desc's checks have the sparse path to compare with.
+static const struct { const char *member, *group; } GROUPS[] = {
+    {PREFIX "SHADER_KEY", PREFIX "DRAW_MEMO"},
+    {PREFIX "FB_KEY", PREFIX "DRAW_MEMO"},
+    {PREFIX "DRAWREST", PREFIX "DRAW_MEMO"},
+    {PREFIX "USNAP_HINT", PREFIX "USNAP_FAST"},
+    {PREFIX "USNAP_BINDS", PREFIX "USNAP_FAST"},
+    {PREFIX "PIPE_KEYGEN", PREFIX "PIPE_KEEP"},
+    {PREFIX "PIPE_VI", PREFIX "PIPE_KEEP"},
+    {PREFIX "PROG_OBJ", PREFIX "PROG_TRIM"},
+    {PREFIX "DRAWTRIM", PREFIX "PROG_TRIM"},
+    {PREFIX "BIND_DIRTY", PREFIX "BIND_FAST"},
+    {PREFIX "SLOT_DESC", PREFIX "BIND_FAST"},
+    {PREFIX "DESCWRITE", PREFIX "REC_COPY"},
+    {PREFIX "MAINCOPY", PREFIX "REC_COPY"},
+    {PREFIX "ENDHAND", PREFIX "REC_COPY"},
+};
+
+static const char *group_of(const char *name) {
+    for (size_t i = 0; i < sizeof GROUPS / sizeof *GROUPS; i++)
+        if (!strcasecmp(GROUPS[i].member, name)) return GROUPS[i].group;
+    return name;
+}
+
+// The group key (TOTK_DRAW_MEMO, ...) of a group key or a member key, else NULL.
+static const char *group_key(const char *name) {
+    for (size_t i = 0; i < sizeof GROUPS / sizeof *GROUPS; i++)
+        if (!strcasecmp(GROUPS[i].member, name) || !strcasecmp(GROUPS[i].group, name)) return GROUPS[i].group;
+    return NULL;
+}
+
 static const char *raw_get(const char *name) {
+    if (!strncmp(name, PREFIX, PREFIX_LEN)) name = group_of(name);
     const char *e = getenv(name);
     if (e || strncmp(name, PREFIX, PREFIX_LEN)) return e;
     int n = __atomic_load_n(&n_entries, __ATOMIC_ACQUIRE);
@@ -1057,17 +1187,18 @@ int cfg_shape_size(unsigned w, unsigned h, unsigned out[2]) {
 static char screen_res[16];   // set once by cfg_init, "" for none
 // Which pad and keyboard prompts' folders have a manifest at screen_res's shape (<folder>-<screen_res>; set once by
 // cfg_init): the folders input_map.c input_prompts_folder names
-static const char *const screen_folders[5] = {"romfs-patches-xbox", "romfs-patches-xbox-label",
-                                              "romfs-patches-playstation", "romfs-patches-playstation-xbox",
-                                              "romfs-patches-pc"};
-static int screen_prompts[5];
+#define SCREEN_FOLDERS 6
+static const char *const screen_folders[SCREEN_FOLDERS] = {"romfs-patches-xbox", "romfs-patches-xbox-label",
+                                                           "romfs-patches-playstation", "romfs-patches-playstation-xbox",
+                                                           "romfs-patches-pc", "romfs-patches-live"};
+static int screen_prompts[SCREEN_FOLDERS];
 
 // Whether the prompts in effect have their folder at screen_res: the folder input_map.c input_prompts_pick and
 // input_prompts_folder pick at start. The game's own prompts need none.
 static int shape_keeps_prompts(void) {
     const char *layout = raw_get(PREFIX "PAD_LAYOUT");
     const char *want = input_prompts_folder(input_prompts_pick(raw_get(PREFIX "PROMPTS"), layout), layout);
-    for (int i = 0; want && i < 5; i++)
+    for (int i = 0; want && i < SCREEN_FOLDERS; i++)
         if (!strcmp(screen_folders[i], want)) return screen_prompts[i];
     return 1;
 }
@@ -1087,7 +1218,7 @@ static void screen_default(void) {
     if (best < 0) best = fit;
     if (best < 0) return;
     snprintf(screen_res, sizeof screen_res, "%ux%u", SHAPED[best][0], SHAPED[best][1]);
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < SCREEN_FOLDERS; i++)
         screen_prompts[i] = romfs_shaped_prompts_ready(screen_folders[i], SHAPED[best][0], SHAPED[best][1]);
     if (!raw_get(PREFIX "OUTPUT_RES") && shape_keeps_prompts())
         rt_log("cfg: the display is %dx%d: output_res defaults to %s, its shape (totk.ini output_res sets another)", sw,
@@ -1103,10 +1234,18 @@ int cfg_screen_size(unsigned out[2]) {
 
 const char *cfg_get(const char *name) {
     const char *v = raw_get(name);
-    if (v || strncmp(name, PREFIX, PREFIX_LEN)) return v;
-    if (!profile_of())
+    if (strncmp(name, PREFIX, PREFIX_LEN)) return v;
+    if (!v || !*v) {   // an unset group: its metas[] default, for every member (GROUPS)
+        const char *g = group_key(name);
+        const CfgMeta *m = g ? cfg_meta(g) : NULL;
+        if (m) return m->def;
+    }
+    if (v) return v;
+    int p = profile_of();
+    if (!p)
         return screen_res[0] && !strcasecmp(name + PREFIX_LEN, "OUTPUT_RES") && shape_keeps_prompts() ? screen_res
                                                                                                          : NULL;
+    if (p == 2 && !strcasecmp(name + PREFIX_LEN, "FPS_LIMIT")) return "45";
     for (size_t i = 0; i < sizeof DECK / sizeof *DECK; i++)
         if (!strcasecmp(DECK[i].key, name + PREFIX_LEN)) return DECK[i].value;
     return NULL;
@@ -1225,6 +1364,10 @@ int cfg_int(const char *name) {
 }
 
 int cfg_bool(const char *name) { return strcmp(cfg_value(name), "0") != 0; }
+
+int cfg_perf_overlay_pad_enabled(void) {
+    return strcasecmp(cfg_value("TOTK_PERF_OVERLAY_PAD"), "none") != 0;
+}
 
 // ---- cfg_save: the file as lines, each with its line ending
 typedef struct { const char *s; size_t n; } Line;   // n includes the '\n' (and '\r') when present
@@ -1483,8 +1626,8 @@ void cfg_init(void) {
     load_ini();
     if (!profile_of()) screen_default();
     if (profile_of())
-        rt_log("cfg: device profile Steam Deck: defaults for the keys totk.ini does not set (TOTK_DEVICE_PROFILE=desktop "
-               "turns it off)");
+        rt_log("cfg: device profile Steam Deck%s: defaults for the keys totk.ini does not set (TOTK_DEVICE_PROFILE=desktop "
+               "turns it off)", profile_of() == 2 ? " OLED" : "");
 }
 
 // scene_upscaler, or for a totk.ini that predates it the dlaa switch it replaced: dlaa = 1 is DLSS, anything else off.
@@ -1492,5 +1635,6 @@ void cfg_init(void) {
 const char *cfg_scene_upscaler(void) {
     if (!cfg_is_set("TOTK_SCENE_UPSCALER")) return cfg_bool("TOTK_DLAA") ? "dlss" : "off";
     const char *v = cfg_value("TOTK_SCENE_UPSCALER");
-    return !strcmp(v, "dlss") ? "dlss" : !strcmp(v, "fsr3") ? "fsr3" : !strcmp(v, "fsr4") ? "fsr4" : "off";
+    return !strcmp(v, "dlss") ? "dlss" : !strcmp(v, "fsr3") ? "fsr3" : !strcmp(v, "fsr4") ? "fsr4"
+         : !strcmp(v, "xess") ? "xess" : "off";
 }

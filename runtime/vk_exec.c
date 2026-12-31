@@ -43,6 +43,7 @@ typedef struct {
 
 static VkExec X;
 static int x_ready;
+static int pipe_icon_wait;   // read once before replay workers start
 static _Thread_local VkExec *x_cur;   // the context this thread records with (vk_exec_inline_begin), NULL outside
 
 // ---- TOTK_TRACE=gfx frame counters
@@ -585,9 +586,8 @@ static int tfr_first(const VkExecTarget *t, uint64_t stamp) {
     return r;
 }
 
-// With any, a recent depth target alone does not make the pass per-frame when a colour target is rendered for the
-// first time: the game's item icon capture (an inventory or Fuse icon) draws into a new colour target with the
-// per-frame depth buffer, once. Its draws skipped there stay missing from the icon until the item is captured again.
+// With any, a recent colour target suffices. A shared depth buffer can stand in for one only when all the colour
+// targets have been rendered before.
 int vk_exec_targets_recent(VkExec *ex, int any) {
     resolve_rt(ex);
     uint64_t stamp = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1;
@@ -600,7 +600,15 @@ int vk_exec_targets_recent(VkExec *ex, int any) {
         else if (!any) return 0;
         else if (i < 8 && tfr_first(t, stamp)) color_first = 1;
     }
-    return any ? color || (depth && !color_first) : n > 0;
+    if (!any) return n > 0;
+    if (color) return 1;
+    if (!depth || color_first) return 0;
+    // Item captures reuse an earlier item's colours with the preview's depth. A skipped draw stays missing
+    // from the saved PNG. Require at least two colours (n includes depth) so rotating cubemap faces, which
+    // share a recent depth buffer with a single colour attachment, can still skip.
+    if (n >= 3 && ex->pass_w == ex->pass_h && ex->pass_depth == VK_FORMAT_D32_SFLOAT)
+        return !pipe_icon_wait;
+    return 1;
 }
 
 // One line naming each target of the current pass: format, extent, layer and the two frames it was last rendered in
@@ -676,17 +684,20 @@ static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags
 
 void vk_exec_barrier(VkExec *ex) { barrier_to(ex, NULL, NULL, 0); }
 
-// TOTK_NULL_ATTACH=1 (null_attach, default 0; vk_caps.null_attach): colour slots of a pass that hold no target get a
-// view of a dummy image instead of VK_NULL_HANDLE. Leaving a slot's imageView null is valid Vulkan, but Intel's legacy
-// Windows driver for 6th-10th generation graphics (HD 520, UHD 620; driver 101.21xx, Vulkan 1.3.215) faulted inside
-// vkCmdBeginRendering reading an attachment entry of the pass, at the first scene passes after the logo (issue #1343);
-// whether the empty slots are the cause is untested on that driver. The pipelines then name NULL_ATTACH_FMT for those
-// slots, with their writes masked off (vk_pipeline.c gkey_fill, target_wmask), so the views match the pipelines'
-// formats. Only slots below the last one with a target get a dummy: the pipelines' colorAttachmentCount ends there
-// (vk_pipeline.c target_count), and a pass without colour targets keeps none. All empty slots of a pass share one
-// view; an image serves every pass it covers (size, layers) with its sample count, so TotK makes one or two per scene
-// resolution. Each is moved to GENERAL in the upload batch and kept until the device goes (vk_exec_null_attach_release);
-// loads and stores are DONT_CARE, so the slots cost no bandwidth.
+// TOTK_NULL_ATTACH=auto/0/1 (null_attach, default auto; vk_caps.null_attach): colour slots of a pass that hold no
+// target get a view of a dummy image instead of VK_NULL_HANDLE. Leaving a slot's imageView null is valid Vulkan, but
+// two drivers misbehave with it: Intel's legacy Windows driver for 6th-10th generation graphics (HD 520, UHD 620;
+// driver 101.21xx, Vulkan 1.3.215) faulted inside vkCmdBeginRendering reading an attachment entry at the first scene
+// passes after the logo (issue #1343; whether empty slots are the cause is untested on that driver), and AMD's LLPC
+// drivers drop fragment shader location-1 exports to s_endpgm in monolithic/LTO pipelines when slot 0 has
+// VK_FORMAT_UNDEFINED and EDS3 dynamic colour blend enable or equation is active, breaking the Ultrahand/Fuse/Ascend
+// object-ID pass (issue #1971; enabled automatically by auto). The pipelines then name NULL_ATTACH_FMT for those slots,
+// with their writes masked off (vk_pipeline.c gkey_fill, target_wmask), so the views match the pipelines' formats. Only
+// slots below the last one with a target get a dummy: the pipelines' colorAttachmentCount ends there (vk_pipeline.c
+// target_count), and a pass without colour targets keeps none. All empty slots of a pass share one view; an image
+// serves every pass it covers (size, layers) with its sample count, so TotK makes one or two per scene resolution. Each
+// is moved to GENERAL in the upload batch and kept until the device goes (vk_exec_null_attach_release); loads and
+// stores are DONT_CARE, so the slots cost no bandwidth.
 #define NULL_ATTACH_MAX 24
 typedef struct { uint32_t w, h, layers, samples; VkImage img; VmaAllocation alloc; VkImageView view; } NullAttach;
 static NullAttach null_att[NULL_ATTACH_MAX];
@@ -714,9 +725,11 @@ static VkImageView null_attach_view(uint32_t w, uint32_t h, uint32_t layers, uin
             return v;
         }
     }
-    static int warned;
+    static int warned_max, warned_img, warned_view;
     if (nnull_att == NULL_ATTACH_MAX) {
-        if (!warned++) rt_log("vk_exec: more than %d dummy attachment shapes: further empty slots stay empty", NULL_ATTACH_MAX);
+        if (!warned_max++)
+            rt_log("vk_exec: more than %d dummy attachment shapes: further empty slots stay empty (may break location-1 outputs on AMD LLPC)",
+                   NULL_ATTACH_MAX);
         plat_mutex_unlock(&null_att_lock);
         return VK_NULL_HANDLE;
     }
@@ -729,7 +742,9 @@ static VkImageView null_attach_view(uint32_t w, uint32_t h, uint32_t layers, uin
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     VmaAllocationInfo info = {0};
     if (vmaCreateImage(c->vma, &ci, &ai, &a.img, &a.alloc, &info) != VK_SUCCESS) {
-        if (!warned++) rt_log("vk_exec: a %ux%u x %u dummy attachment could not be created: the slot stays empty", w, h, layers);
+        if (!warned_img++)
+            rt_log("vk_exec: a %ux%u x %u dummy attachment could not be created: the slot stays empty (may break location-1 outputs on AMD LLPC)",
+                   w, h, layers);
         plat_mutex_unlock(&null_att_lock);
         return VK_NULL_HANDLE;
     }
@@ -739,7 +754,8 @@ static VkImageView null_attach_view(uint32_t w, uint32_t h, uint32_t layers, uin
                                 .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, layers}};
     if (vkCreateImageView(c->device, &vi, NULL, &a.view) != VK_SUCCESS) {
         vmaDestroyImage(c->vma, a.img, a.alloc);
-        if (!warned++) rt_log("vk_exec: a dummy attachment view could not be created: the slot stays empty");
+        if (!warned_view++)
+            rt_log("vk_exec: a dummy attachment view could not be created: the slot stays empty (may break location-1 outputs on AMD LLPC)");
         plat_mutex_unlock(&null_att_lock);
         return VK_NULL_HANDLE;
     }
@@ -885,7 +901,7 @@ VkBuffer vk_exec_inline_buffer(VkDeviceSize size) {
                              .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     if (!t || vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &t->b, &t->a, NULL) != VK_SUCCESS) { free(t); return VK_NULL_HANDLE; }
-    vk_completion_add(x_cur->fence, free_inline_buf, t);
+    vk_completion_add_free(x_cur->fence, free_inline_buf, t);
     return t->b;
 }
 
@@ -1039,6 +1055,10 @@ static void set_rt(VkExec *ex, const p_set_rt *r) {
 static int split_n = -1;
 static uint64_t split_ns;
 static uint64_t n_parts, n_subs;
+// TOTK_SPLIT_ALT: the draws and microseconds of TOTK_SPLIT_ALT_DRAWS / TOTK_SPLIT_ALT_US replace the normal ones in the
+// switched blocks (TOTK_SPLIT_ALT=ab). split_gate is the smallest draw count the replay loop asks maybe_split at.
+static int split_alt_mode, split_alt_n, split_gate = -1;
+static uint64_t split_alt_ns;
 
 static void maybe_split(VkExec *ex) {
     if (split_n < 0) {
@@ -1046,11 +1066,27 @@ static void maybe_split(VkExec *ex) {
         if (split_n < 0) split_n = 0;
         int us = cfg_int("TOTK_SPLIT_US");
         split_ns = us > 0 ? (uint64_t)us * 1000 : 0;
+        split_gate = split_n;
+        split_alt_mode = rt_knob("SPLIT_ALT", "0");
+        if (split_alt_mode) {
+            const char *ad = cfg_get("TOTK_SPLIT_ALT_DRAWS");
+            split_alt_n = ad ? atoi(ad) : 0;
+            if (split_alt_n < 0) split_alt_n = 0;
+            const char *au = cfg_get("TOTK_SPLIT_ALT_US");
+            int aus = au ? atoi(au) : 0;
+            split_alt_ns = aus > 0 ? (uint64_t)aus * 1000 : 0;
+            if (split_alt_n && (!split_gate || split_alt_n < split_gate)) split_gate = split_alt_n;
+            rt_log("vk: replay split alt (mode %d): every %d draws, parts of at least %d us", split_alt_mode,
+                   split_alt_n, aus > 0 ? aus : 0);
+        }
         rt_log("vk: replay command buffer split every %d draws between passes, parts of at least %d us%s", split_n,
                us > 0 ? us : 0, split_n ? "" : " (off)");
     }
-    if (!split_n || ex->in_pass || ex->split_draws < split_n) return;
-    if (split_ns && kern_now_ns() - ex->part_t0 < split_ns) return;   // split_draws stays: the next draw asks again
+    int use_alt = split_alt_mode && RT_KNOB_ON(split_alt_mode);
+    int need = use_alt ? split_alt_n : split_n;
+    uint64_t need_ns = use_alt ? split_alt_ns : split_ns;
+    if (!need || ex->in_pass || ex->split_draws < need) return;
+    if (need_ns && kern_now_ns() - ex->part_t0 < need_ns) return;   // split_draws stays: the next draw asks again
     ex->split_draws = 0;
     if (ex->recorded == ex->part_start) return;
     // A part's GPU writes count as landing at its end (vk_mem_mirror_part_end): overlaid uniform updates still waiting
@@ -1069,7 +1105,8 @@ static void maybe_split(VkExec *ex) {
 // --probe-vkexec: a split every `draws` draws between passes, parts of at least `us` (0: no minimum); the parts made
 // so far.
 uint64_t vk_exec_split_set(int draws, int us) {
-    split_n = draws, split_ns = us > 0 ? (uint64_t)us * 1000 : 0;
+    split_n = split_gate = draws, split_ns = us > 0 ? (uint64_t)us * 1000 : 0;
+    split_alt_mode = 0;
     return n_parts;
 }
 
@@ -1126,7 +1163,7 @@ static int state_op(VkExec *ex, uint32_t op, const void *a) {
     }
     case OP_PRIM_RESTART: ex->prim_restart = *(const p_prim_restart *)a; break;
     case OP_COPY_STRIDE: ex->copy_stride = ((const p_copy_stride *)a)->stride; break;
-    case OP_SET_TEX_POOL: ex->tex_pool = ((const p_set_pool *)a)->pool, ex->tex_serial++; break;
+    case OP_SET_TEX_POOL: ex->tex_pool = ((const p_set_pool *)a)->pool, ex->tex_serial++, ex->fs_tex_serial++; break;
     case OP_SET_SAMP_POOL: ex->samp_pool = ((const p_set_pool *)a)->pool; break;
     default: return 0;
     }
@@ -1142,6 +1179,9 @@ static int state_op(VkExec *ex, uint32_t op, const void *a) {
 // record at DLSS's point, is an earlier record.
 static uint32_t job_turn;
 static void chunks_wait(int k);
+// gfx_replay_job_stats: records whose position held another op, planned ops reached at an earlier position, records a
+// chunk left unrun
+static uint64_t job_wrong_op, job_repeat, job_unrun;
 
 static void run_job(VkExec *ex) {
     uint32_t turn = ex->job_i;
@@ -1153,7 +1193,7 @@ static void run_job(VkExec *ex) {
         vk_dlaa_exec(ex, &j);
     } else {
         // The scan resolved the scene, its depth and the lighting target without creating entries (vk_texture_revive):
-        // their images now. A lighting target without one leaves the march darkening every pixel.
+        // their images now. A lighting target without one leaves the frame without the march (vk_contact_exec).
         const VkTexImage *si = vk_texture_get(j.scene.tex), *di = vk_texture_get(j.depth.tex);
         const VkTexImage *ui = j.sun.img ? vk_texture_get(j.sun.tex) : NULL;
         j.sun.img = ui, j.sun.image = ui ? ui->image : VK_NULL_HANDLE;
@@ -1176,9 +1216,21 @@ static int walk(VkExec *ex, const op_hdr *h, int depth, const op_hdr *stop) {
         if (h->size < sizeof *h || (h->size & 7) || h->op >= OP_COUNT_)
             rt_fatal("vk: corrupt command record at %p: op %u size %u", (const void *)h, h->op, h->size);
         if (h == stop) return 1;
-        while (ex->job_i < ex->njobs && h == ex->jobs[ex->job_i].op) run_job(ex);
+        if (h->op == OP_END) return 0;   // no record is planned at an OP_END, which shares its position with the next op
+        // Planned records go by position (scan_job): the same op address comes up again where a called recording is
+        // replayed twice in the submission. The address only confirms.
+        while (ex->job_i < ex->njobs) {
+            const VkExecJob *jb = &ex->jobs[ex->job_i];
+            if (jb->pos != ex->pos) {
+                if (jb->op == (const void *)h) __atomic_add_fetch(&job_repeat, 1, __ATOMIC_RELAXED);
+                break;
+            }
+            if (jb->op != (const void *)h && __atomic_fetch_add(&job_wrong_op, 1, __ATOMIC_RELAXED) < 8)
+                rt_log("vk_exec: planned record %u (kind %d) at op position %u found op %s at %p, not the planned %p",
+                       ex->job_i, jb->kind, ex->pos, nvn_op_name(h->op), (const void *)h, jb->op);
+            run_job(ex);
+        }
         const void *a = nvn_op_payload(h);
-        if (h->op == OP_END) return 0;
         if (ex->chunked) {
             ex->drop_n += (uint32_t)drop_op(h->op), ex->pos++;
             if (ex->wpos_i < ex->wpos_end && ex->wpos[ex->wpos_i] == ex->pos) ex->drop_n++, ex->wpos_i++;
@@ -1188,6 +1240,8 @@ static int walk(VkExec *ex, const op_hdr *h, int depth, const op_hdr *stop) {
         case OP_JUMP: h = (const op_hdr *)(uintptr_t)((const p_jump *)a)->target; continue;
         case OP_CALL:
             if (depth >= CALL_DEPTH) rt_fatal("vk: command buffer calls nested deeper than %d", CALL_DEPTH);
+            if (nvn_maincopy_checking) nvn_maincopy_replay_check(((const p_jump *)a)->target);
+            if (nvn_endhand_checking) nvn_endhand_replay_check(((const p_jump *)a)->target);
             walk(ex, nvn_op_first(((const p_jump *)a)->target), depth + 1, NULL);
             break;
         case OP_SET_RT: set_rt(ex, a); break;
@@ -1222,7 +1276,7 @@ static int walk(VkExec *ex, const op_hdr *h, int depth, const op_hdr *stop) {
         default:
             if (!state_op(ex, h->op, a)) rt_fatal("vk: op %s has no replay handler", nvn_op_name(h->op));
         }
-        if (ex->split_draws >= split_n && !ex->chunked) maybe_split(ex);
+        if (ex->split_draws >= split_gate && !ex->chunked) maybe_split(ex);
         h = nvn_op_next(h);
     }
 }
@@ -1267,6 +1321,7 @@ typedef struct {
     uint32_t wpos_i, wpos_end;           // its writing draws and dispatches in SC.wpos
     VkExec st;                           // queue state at its start
     VkCommandBuffer cb;                  // recorded, ended, submitted in its turn
+    int timestamp_pair;                  // published with done, stamped in submission order
     VkDeferred defer;                    // its completion callbacks
     VkExec *by;                          // the context that recorded it
     uint64_t ns, start;                  // its recording time, and when it began after SC.t0
@@ -1463,7 +1518,7 @@ static void views_release(VkExec *ex) {
     if (!l) rt_fatal("vk: out of memory");
     l->n = ex->nviews;
     for (int i = 0; i < ex->nviews; i++) l->v[i] = ((ViewEnt *)ex->views)[i].view;
-    vk_completion_add(ex->fence, free_views, l);
+    vk_completion_add_free(ex->fence, free_views, l);
     ex->nviews = 0;
 }
 
@@ -1515,17 +1570,28 @@ static void chunk_record(Rec *r, int k) {
     vk_mem_count_local(r->traffic);
     int ts = vk_sync_ts_open(ex->cb);
     copy_state(ex, &c->st);
-    ex->rt_resolved = 0, ex->dirty = VK_EXEC_DIRTY_ALL, ex->tex_serial++, ex->fb_fs = NULL;
+    ex->rt_resolved = 0, ex->dirty = VK_EXEC_DIRTY_ALL, ex->tex_serial++, ex->fs_tex_serial++, ex->fb_fs = NULL;
     vk_exec_draw_new_cb(ex);
     ex->chunked = 1, ex->upd = SC.upd, ex->cond = SC.cond, ex->jobs = SC.jobs, ex->njobs = c->job_end;
     ex->upd_n = c->upd_n, ex->cond_i = c->cond_i, ex->job_i = c->job_i, ex->drop_n = c->drop_n, ex->pos = c->pos;
     ex->wpos = SC.wpos, ex->wpos_i = c->wpos_i, ex->wpos_end = c->wpos_end;
     for (int i = c->hi; i < RP.n; i++)
         if (walk(ex, i == c->hi ? c->op : nvn_op_first(RP.handles[i]), 0, next && next->hi == i ? next->op : NULL)) break;
+    vk_exec_draw_flush(ex);
+    // A record the walk did not reach (scan and walk disagree on positions, which job_wrong_op would show too) still
+    // passes its turn, or the chunks after it would wait for it for ever (run_job).
+    if (ex->job_i != ex->njobs && __atomic_fetch_add(&job_unrun, ex->njobs - ex->job_i, __ATOMIC_RELAXED) < 8)
+        rt_log("vk_exec: chunk %d left planned records %u to %u unrun (op position %u at its end)", k, ex->job_i,
+               ex->njobs, ex->pos);
+    for (; ex->job_i < ex->njobs; ex->job_i++) {
+        while (__atomic_load_n(&job_turn, __ATOMIC_ACQUIRE) != ex->job_i) plat_yield();
+        __atomic_store_n(&job_turn, ex->job_i + 1, __ATOMIC_RELEASE);
+    }
     vk_exec_barrier(ex);
     vk_exec_oq_flush(ex);
     ex->chunked = 0, ex->njobs = ex->job_i = 0;
     views_release(ex);
+    c->timestamp_pair = ts;
     vk_sync_ts_close(ex->cb, ts, RP.fence);
     vk_completion_defer(NULL);
     vk_mem_count_local(NULL);
@@ -1594,7 +1660,7 @@ static void chunks_submit(int wait) {
             plat_mutex_unlock(&RP.m);
         }
         vk_completion_flush(&c->defer);
-        vk_sync_part(c->cb);
+        vk_sync_part(c->cb, c->timestamp_pair);
         uint64_t t = kern_now_ns() - SC.t0;
         if (!SC.sub) SC.first_ns += t, SC.start0_ns += c->start;
         SC.last_ns += SC.sub == SC.nch - 1 ? t : 0;
@@ -1654,10 +1720,14 @@ void vk_exec_chunk_settle(void) {
     __atomic_add_fetch(&SC.settle_ns, kern_now_ns() - t0, __ATOMIC_RELAXED);
 }
 
-static void scan_job(VkExecJob *j, const op_hdr *h) {
+// A record planned before op h, which the scan counted already (s->pos is past it): run_job takes it where the chunk's
+// walk reaches the same position.
+static void scan_job(const VkExec *s, VkExecJob *j, const op_hdr *h) {
     static int full;
     j->chunk = SC.nch - 1;
-    if (SC.njobs < MAX_JOBS) SC.jobs[SC.njobs] = *j, SC.jobs[SC.njobs++].op = h;
+    j->op = h;
+    j->pos = s->pos - 1;
+    if (SC.njobs < MAX_JOBS) SC.jobs[SC.njobs++] = *j;
     else if (!full++) rt_log("vk_exec: more than %d planned records in a submission: the others are left out", MAX_JOBS);
     if (j->kind == VK_JOB_DLSS) scan_hold(HOLD_DLSS);   // the chunks after it read DLSS's output (vk_dlaa_swap_img)
 }
@@ -1666,7 +1736,7 @@ static void scan_job(VkExecJob *j, const op_hdr *h) {
 // replay may start at any draw or clear here: the plan only looks at the targets, so asking again changes nothing.
 static void scan_contact(const VkExec *s, int pass, const op_hdr *h) {
     VkExecJob j;
-    if (vk_contact_plan(s, pass, &j)) scan_job(&j, h);
+    if (vk_contact_plan(s, pass, &j)) scan_job(s, &j, h);
 }
 
 // What vk_exec_pass_begin asks of contact shadows and DLSS. DLSS's plan, too, gives the same answer for a pass asked
@@ -1674,7 +1744,7 @@ static void scan_contact(const VkExec *s, int pass, const op_hdr *h) {
 static void scan_pass(const VkExec *s, const op_hdr *h) {
     scan_contact(s, 1, h);
     VkExecJob j;
-    if (vk_dlaa_plan(s, &j)) scan_job(&j, h);
+    if (vk_dlaa_plan(s, &j)) scan_job(s, &j, h);
 }
 
 // A draw as prepare_draw sees it: its pass begins, and with it a contact shadow march or a DLSS record may be due.
@@ -1691,7 +1761,7 @@ static void scan_draw(VkExec *s, uint32_t op, const void *a, const op_hdr *h) {
     resolve_rt_as(s, 1);
     scan_pass(s, h);
     VkExecJob j;
-    if (vk_dlaa_fg_on && vk_dlaa_hud_plan(s, &j)) scan_job(&j, h);
+    if (vk_dlaa_fg_on && vk_dlaa_hud_plan(s, &j)) scan_job(s, &j, h);
     vk_dlaa_scan_draw(s);
 }
 
@@ -1839,6 +1909,12 @@ static void record_chunks(VkExec *ex, const uint64_t *handles, int n, const OpCo
 
 int vk_exec_replay_workers(void) { return SC.workers; }
 
+void gfx_replay_job_stats(uint64_t out[3]) {
+    out[0] = __atomic_load_n(&job_wrong_op, __ATOMIC_RELAXED);
+    out[1] = __atomic_load_n(&job_repeat, __ATOMIC_RELAXED);
+    out[2] = __atomic_load_n(&job_unrun, __ATOMIC_RELAXED);
+}
+
 void vk_exec_contexts(void (*fn)(VkExec *ex)) {
     fn(&X);
     for (int i = 0; i < nrecs; i++) fn(&recs[i].ex);
@@ -1864,9 +1940,15 @@ static int chunked_on(void) {
 
 int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t fence) {
     VkExec *ex = &X;
+    nvn_inject_replay();
     SC.rec_t0 = kern_now_ns();
     vk_exec_drawcut_begin();
-    if (!x_ready) state_reset(ex), vk_dump_init(), x_ready = 1;
+    if (!x_ready) {
+        pipe_icon_wait = cfg_bool("TOTK_PIPE_ICON_WAIT");
+        state_reset(ex);
+        vk_dump_init();
+        x_ready = 1;
+    }
     const tex_t *keep[9];   // the render targets carry over to this submission (set_rt compares them by pointer)
     memcpy(keep, ex->rt.color, sizeof ex->rt.color);
     keep[8] = ex->rt.depth;
@@ -1889,6 +1971,8 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     x_cur = ex;
     for (int i = 0; i < n; i++)
         if (!handles[i]) rt_fatal("vk: command handle %d of a submission is null", i);
+    if (nvn_endhand_checking)
+        for (int i = 0; i < n; i++) nvn_endhand_replay_check(handles[i]);
     OpCounts cnt = {0};
     if (n && chunked_on())
         for (int i = 0; i < n; i++) count_ops(nvn_op_first(handles[i]), 0, &cnt);
@@ -1907,6 +1991,8 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     if (vk_dlaa_fg_on) vk_dlaa_sub_end(ex);
     x_cur = NULL;
     if (ex->recorded) vk_exec_barrier(ex);   // later submissions see this one's writes
+    vk_exec_oq_flush(ex);   // submit this submission's batched occlusion query ops as one callback
+    vk_exec_draw_flush(ex);
     if (n) ex->recorded += vk_mem_mirror_end(ex->cb, fence), vk_usnap_end(fence);   // VRAM mirror bytes the GPU wrote go back to guest memory
     views_release(ex);
     ex->cb = VK_NULL_HANDLE;
@@ -1934,7 +2020,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
             int o = 0;
             for (int i = 0; i < SC.nch && o < 700; i++)
                 o += snprintf(b + o, sizeof b - o, " %d:%.2f@%.2f%s", SC.ch[i].draws, SC.ch[i].ns / 1e6, SC.ch[i].start / 1e6,
-                              SC.holds >> i & 1 ? "h" : "");
+                              i < 64 && (SC.holds >> i & 1) ? "h" : "");
             rt_log("perf: chunked replay: the last submission's chunks (draws:ms@begun, h held)%s", b);
         }
         n_subs = n_parts = 0;

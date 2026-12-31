@@ -3,6 +3,7 @@
 // The software keyboard has every language; the menu has every game language except Portugal's Portuguese and
 // Traditional Chinese (English, Russian, Brazilian Portuguese, Simplified Chinese, German, French, Spanish, Italian,
 // Dutch, Japanese, Korean), and Vietnamese.
+#include <ctype.h>
 #include <stdatomic.h>
 #include <string.h>
 
@@ -49,12 +50,25 @@ static const char *const text_en[UI_TEXT_COUNT] = {
 
     [UI_MENU_TITLE] = "Settings",
     [UI_MENU_TAB_SCREEN] = "Screen", [UI_MENU_TAB_GAME] = "Game", [UI_MENU_TAB_MODS] = "Mods", [UI_MENU_TAB_SOUND] = "Sound",
-    [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_MENU] = "Menu", [UI_MENU_TAB_ADVANCED] = "Advanced",
+    [UI_MENU_TAB_CONTROLS] = "Controls", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_ADVANCED] = "Advanced",
     [UI_MENU_CONTINUE] = "Continue", [UI_MENU_QUIT] = "Quit game",
     [UI_MENU_ON] = "On", [UI_MENU_OFF] = "Off", [UI_MENU_AUTO] = "Automatic", [UI_MENU_DEFAULT_MARK] = "default",
     [UI_MENU_AFTER_RESTART] = "after restart", [UI_MENU_SET_BY_ENV] = "set by environment variable",
     [UI_MENU_SAVE_FAILED] = "could not save settings",
     [UI_MENU_VERSION] = "TotK Recomp %s, game %s",
+    [UI_MENU_UPDATES] = "Updates",
+    [UI_MENU_UPDATE_DESC] = "Check for a new version of TotK Recomp and choose a release channel.",
+    [UI_MENU_UPDATE_CHECK] = "Check for updates",
+    [UI_MENU_UPDATE_STABLE] = "Stable",
+    [UI_MENU_UPDATE_PREVIEW] = "Preview",
+    [UI_MENU_UPDATE_CHECKING] = "Checking for updates...",
+    [UI_MENU_UPDATE_CURRENT] = "You're up to date.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Update available: %s",
+    [UI_MENU_UPDATE_FAILED] = "Update failed. Check your connection and try again.",
+    [UI_MENU_UPDATE_INSTALL] = "Update",
+    [UI_MENU_UPDATE_WARNING] = "Save your game first. The game will close when the download finishes.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Downloading...",
+    [UI_MENU_UPDATE_NOTES] = "What's new",
 
     [UI_MENU_FULLSCREEN] = "Fullscreen", [UI_MENU_FULLSCREEN_DESC] = "Fills the screen with the game; F11 toggles it.",
     [UI_MENU_WINDOW_SIZE] = "Window size", [UI_MENU_WINDOW_SIZE_DESC] = "Size of the game window when not fullscreen.",
@@ -161,9 +175,19 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                   "away. Spreads the shadow map over more ground: raise Shadow resolution with it. "
                                   "Takes effect at the next start.",
     [UI_MENU_GRASS_RANGE] = "Grass range",
-    [UI_MENU_GRASS_RANGE_DESC] = "How far around the camera grass grows (the game's: 62.5 m). Higher keeps the "
-                                 "grass in meadows further out instead of growing it in just in front of you; lower "
-                                 "draws less of it. Takes effect at the next start.",
+    [UI_MENU_GRASS_RANGE_DESC] = "How far around the camera grass grows (the game's: 62.5 m). Higher keeps the grass "
+                                 "in meadows further out instead of growing it in just in front of you; lower draws "
+                                 "less of it. On game version 1.4.3 it also moves where grass blades pop in: blades "
+                                 "reach the square root of the setting as far (twice as far at 400 %), and high values "
+                                 "draw more far grass, which costs CPU and GPU time. Takes effect at the next start.",
+    [UI_MENU_DRAW_DISTANCE] = "Draw distance",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "How far the game keeps static scenery (terrain props, trees, rocks, ruins, caves) alive. "
+                                   "Higher scales the display and load radii (1.20x, 1.35x, 1.50x) and widens the LOD middle "
+                                   "band (50 -> 60, 70, 80 m). Display radius capped at 1000 m; load radius at least 20 m "
+                                   "beyond display and capped at 1050 m. Takes effect at the next start.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Subtle (1.20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Balanced (1.35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Extended (1.50x)",
     [UI_MENU_DLSS_PRESET] = "DLSS model",
     [UI_MENU_DLSS_PRESET_DESC] = "Which DLSS model runs. Automatic follows NVIDIA's advice per mode: K for DLAA, Quality "
                                  "and Balanced, M for Performance, L for Ultra Performance. J: slightly less ghosting "
@@ -195,7 +219,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_DESC] = "A temporal upscaler for the 3D scene: smoother edges and less shimmer, and in a mode below Native it draws "
                                     "the scene smaller and scales it up, which saves GPU time. NVIDIA DLSS needs an NVIDIA "
                                     "RTX GPU and " DLSS_FILE " next to " EXE_FILE "; AMD FSR 3.1 runs on any GPU; AMD FSR 4 "
-                                    "(Windows) needs a Radeon GPU AMD offers it for and " FFX_FILES " next to " EXE_FILE ". Off keeps "
+                                    "(Windows) needs a Radeon GPU AMD offers it for and " FFX_FILES " next to " EXE_FILE
+                                    "; Intel XeSS (Windows) needs libxess.dll next to " EXE_FILE ". Off keeps "
                                     "the game's own scaling and FXAA. The HUD is not touched; the upscaler and sharpness "
                                     "above still fit the game image to the window. Takes effect after a restart.",
     [UI_MENU_SCENE_UPSCALER_OFF] = "Off", [UI_MENU_SCENE_UPSCALER_DLSS] = "NVIDIA DLSS",
@@ -203,6 +228,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: not offered for this GPU",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: AMD's FSR libraries are missing",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: Windows only",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: not offered for this GPU",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: libxess.dll is missing",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: Windows only",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_GPU] = "DLSS: needs an NVIDIA RTX GPU",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_DLL] = "DLSS: " DLSS_FILE " is missing",
     [UI_MENU_FSR_SHARPNESS] = "FSR sharpness",
@@ -212,7 +241,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_LIMIT_DESC] = "The most frames per second the game draws. Above 60 is experimental and needs Game speed "
                                "follows the clock.",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
-    [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
+    [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
+    [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     // the monitor's refresh rate; printf format with the rate in Hz when it is known
     [UI_MENU_FPS_DISPLAY] = "Monitor rate", [UI_MENU_FPS_DISPLAY_HZ] = "Monitor rate (%.0f Hz)",
     [UI_MENU_FRAME_QUEUE] = "Frame queue",
@@ -241,6 +273,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                                   "window loses focus, as on the Switch when Home is pressed; a load interrupted that "
                                   "way can stop for good.",
 
+    [UI_MENU_SAVE_PROFILE] = "Save profile", [UI_MENU_PLAYER] = "Player %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Each player has separate saves, quick saves and play time. Switching restarts the game.",
     [UI_MENU_PLAY_TIME] = "Play time",
     [UI_MENU_PLAY_TIME_DESC] = "Time in the game over all runs, counted while the game window has the focus and the game "
                                "draws frames. Kept in playtime.txt in the profile folder, next to the saves.",
@@ -313,6 +347,10 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Lower values make weak vibration stronger.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Trigger vibration (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Vibrates the triggers of an Xbox controller too.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Performance overlay shortcut",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Default (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Default: press both stick clicks to cycle the overlay. Off: pass both clicks "
+                                     "through normally. F10 still cycles the overlay.",
     [UI_MENU_PAD_LAYOUT] = "Button layout",
     [UI_MENU_PAD_LAYOUT_DESC] = "Which button is A. Nintendo: the right one, as on a Switch. Xbox: the bottom one, as "
                                 "labelled on an Xbox controller (cross on a PlayStation controller). Automatic picks "
@@ -333,6 +371,7 @@ static const char *const text_en[UI_TEXT_COUNT] = {
                              "old prompt on screen.",
     [UI_MENU_PROMPTS_NINTENDO] = "Nintendo", [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation", [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Automatic", [UI_MENU_PROMPTS_LIVE] = "Live (the device in use)",
     [UI_MENU_PROMPTS_MISSING] = "prompt files missing: run the setup again",
     [UI_MENU_PROMPTS_FAILED] = "prompt files damaged: run the setup again",
     [UI_MENU_PROMPTS_RESTART] = "prompts change after restart",
@@ -367,6 +406,16 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_DIALOGUE_CLICK_DESC] = "While a dialogue box is open, left click presses B (it continues the text and skips its scroll) and right click presses A, instead of the buttons they are bound to (Y by default, which opens the dialogue log, and ZL). Dialogue choices keep the pointer: left click picks (game 1.4.3).",
     [UI_MENU_POINTER_IMAGE] = "Game pointer",
     [UI_MENU_POINTER_IMAGE_DESC] = "While the cursor is not captured (the game's menus, this menu, after Esc), the window shows a gold arrowhead of its own instead of the system arrow, sized for the screen's scale.",
+    [UI_GAME_EXIT] = "Exit to Desktop",
+    [UI_GAME_EXIT_CONFIRM] = "Exit to the desktop?\nProgress since your last save will be lost.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Exit to the desktop?",
+    [UI_GAME_EXIT_YES] = "Exit",
+    [UI_MENU_EXIT_BUTTONS] = "Exit to Desktop in the game's menus",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Shows Exit to Desktop on the System tab of the pause menu (above To Title Screen) and at the "
+        "bottom of the title menu, where a Switch 2 without the upgrade pack shows Nintendo Switch "
+        "2 Edition. It asks first, then closes the game as Quit game does: progress since the last "
+        "save is lost. Game version 1.4.3 only.",
+    [UI_GAME_EXIT_CLOSING] = "Closing the game...",
     [UI_MENU_QUICKSAVE] = "Quick save and load",
     [UI_MENU_QUICKSAVE_DESC] = "One key saves the game at once and another loads that save (the two rows below: F6 and F7 by default, as in Half-Life), with no menu on the screen. Keyboard and mouse keys only, game 1.4.3 only. Quick save asks the game for one of its own autosaves, so it replaces the oldest autosave (the manual save stays), keeps a copy of it as the quick save (the quicksave folder of the profile) and shows \"Game saved\" at the top of the picture. Quick load holds the picture on \"Loading the quick save\" while it goes through the game's load list out of sight, and the game loads the quick save (about 5 s). Where the game would not make an autosave itself (a cutscene, a dialogue), nothing is saved and the line says so.",
     [UI_MENU_QUICKSAVE_KEY] = "Quick save key",
@@ -384,6 +433,8 @@ static const char *const text_en[UI_TEXT_COUNT] = {
     [UI_MENU_WALK_KEY_DESC] = "Hold it to tilt the keyboard's sticks part of the way, so the keyboard walks instead of "
                               "runs. The walk scale sets how far. A controller and the mouse are not affected.",
     [UI_MENU_WALK_KEY_TAKEN] = "also %s",
+    [UI_MENU_TOGGLE_ZL] = "Toggle ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Press the keyboard or mouse binding for ZL once to hold it and again to release it. Gamepad controls stay the same.",
     [UI_MENU_WALK_SCALE] = "Walk scale",
     [UI_MENU_WALK_SCALE_DESC] = "The tilt the keyboard's sticks get while the walk key is held. Half is a walk, the "
                                 "full tilt a run.",
@@ -727,13 +778,26 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
 
     [UI_MENU_TITLE] = "Настройки",
     [UI_MENU_TAB_SCREEN] = "Экран", [UI_MENU_TAB_GAME] = "Игра", [UI_MENU_TAB_MODS] = "Моды", [UI_MENU_TAB_SOUND] = "Звук",
-    [UI_MENU_TAB_CONTROLS] = "Управление", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_MENU] = "Меню", [UI_MENU_TAB_ADVANCED] = "Дополнительно",
+    [UI_MENU_TAB_CONTROLS] = "Управление", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_ADVANCED] = "Дополнительно",
     [UI_MENU_CONTINUE] = "Продолжить", [UI_MENU_QUIT] = "Выйти из игры",
     [UI_MENU_ON] = "Вкл.", [UI_MENU_OFF] = "Выкл.", [UI_MENU_AUTO] = "Автоматически",
     [UI_MENU_DEFAULT_MARK] = "по умолчанию",
     [UI_MENU_AFTER_RESTART] = "после перезапуска", [UI_MENU_SET_BY_ENV] = "задано переменной окружения",
     [UI_MENU_SAVE_FAILED] = "не удалось сохранить настройки",
     [UI_MENU_VERSION] = "TotK Recomp %s, игра %s",
+    [UI_MENU_UPDATES] = "Обновления",
+    [UI_MENU_UPDATE_DESC] = "Проверить обновления TotK Recomp и выбрать канал релизов.",
+    [UI_MENU_UPDATE_CHECK] = "Проверить обновления",
+    [UI_MENU_UPDATE_STABLE] = "Стабильный",
+    [UI_MENU_UPDATE_PREVIEW] = "Предварительный",
+    [UI_MENU_UPDATE_CHECKING] = "Проверка обновлений...",
+    [UI_MENU_UPDATE_CURRENT] = "Установлена последняя версия.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Доступно обновление: %s",
+    [UI_MENU_UPDATE_FAILED] = "Ошибка обновления. Проверьте подключение и повторите попытку.",
+    [UI_MENU_UPDATE_INSTALL] = "Обновить",
+    [UI_MENU_UPDATE_WARNING] = "Сохраните игру. После загрузки обновления игра закроется.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Загрузка...",
+    [UI_MENU_UPDATE_NOTES] = "Что нового",
 
     [UI_MENU_FULLSCREEN] = "Полный экран", [UI_MENU_FULLSCREEN_DESC] = "Игра на весь экран; F11 переключает режим.",
     [UI_MENU_WINDOW_SIZE] = "Размер окна", [UI_MENU_WINDOW_SIZE_DESC] = "Размер окна игры вне полноэкранного режима.",
@@ -843,8 +907,18 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                                   "разрешение теней. Действует после перезапуска.",
     [UI_MENU_GRASS_RANGE] = "Дальность травы",
     [UI_MENU_GRASS_RANGE_DESC] = "Как далеко вокруг камеры растёт трава (в игре 62,5 м). Выше: трава на лугах видна "
-                                 "дальше и не вырастает прямо перед вами; ниже: травы меньше. Действует после "
-                                 "перезапуска.",
+                                 "дальше и не вырастает прямо перед вами; ниже: травы меньше. В версии игры 1.4.3 "
+                                 "настройка также отодвигает место, где появляются травинки: они видны на корень из "
+                                 "значения дальше (вдвое дальше при 400 %), а высокие значения рисуют больше дальней "
+                                 "травы и нагружают процессор и видеокарту. Действует после перезапуска.",
+    [UI_MENU_DRAW_DISTANCE] = "Дальность отрисовки",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Как далеко игра сохраняет статичную сцену (объекты ландшафта, деревья, камни, руины, пещеры). "
+                                   "Выше: масштабирует радиусы отображения и загрузки (1,20x, 1,35x, 1,50x) и расширяет "
+                                   "средний LOD-диапазон (50 -> 60, 70, 80 м). Радиус отображения ограничен 1000 м; "
+                                   "радиус загрузки как минимум 20 м за отображением и ограничен 1050 м. Действует после перезапуска.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Тонкий (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Сбалансированный (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Расширенный (1,50x)",
     [UI_MENU_DLSS_PRESET] = "Модель DLSS",
     [UI_MENU_DLSS_PRESET_DESC] = "Какая модель DLSS работает. «Автоматически» следует совету NVIDIA для каждого режима: K "
                                  "для DLAA, «Качества» и «Баланса», M для «Производительности», L для «Макс. "
@@ -878,7 +952,8 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                                     "рисует сцену меньше и увеличивает её, что экономит время видеокарты. NVIDIA DLSS "
                                     "нужна видеокарта NVIDIA RTX и " DLSS_FILE " рядом с " EXE_FILE "; AMD FSR 3.1 "
                                     "работает на любой видеокарте; AMD FSR 4 (Windows) нужна видеокарта Radeon, для "
-                                    "которой AMD его предлагает, и " FFX_FILES " рядом с " EXE_FILE ". «Выкл» оставляет собственное масштабирование игры и "
+                                    "которой AMD его предлагает, и " FFX_FILES " рядом с " EXE_FILE "; Intel XeSS (Windows) "
+                                    "требуется libxess.dll рядом с " EXE_FILE ". «Выкл» оставляет собственное масштабирование игры и "
                                     "FXAA. Интерфейс не затрагивается; масштабирование и резкость выше по-прежнему "
                                     "подгоняют изображение игры под окно. Действует после перезапуска.",
     [UI_MENU_SCENE_UPSCALER_OFF] = "Выкл", [UI_MENU_SCENE_UPSCALER_DLSS] = "NVIDIA DLSS",
@@ -886,6 +961,10 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: недоступен для этой видеокарты",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: нет библиотек FSR от AMD",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: только Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: недоступен для этой видеокарты",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: нет библиотеки libxess.dll",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: только Windows",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_GPU] = "DLSS: нужна видеокарта NVIDIA RTX",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_DLL] = "DLSS: нет " DLSS_FILE,
     [UI_MENU_FSR_SHARPNESS] = "Резкость FSR",
@@ -895,7 +974,10 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_LIMIT_DESC] = "Наибольшее число кадров в секунду. Выше 60 — экспериментальный режим, нужна «Скорость "
                                "игры по часам».",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
-    [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
+    [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
+    [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     [UI_MENU_FPS_DISPLAY] = "Как у монитора", [UI_MENU_FPS_DISPLAY_HZ] = "Как у монитора (%.0f Гц)",
     [UI_MENU_FRAME_QUEUE] = "Очередь кадров",
     [UI_MENU_FRAME_QUEUE_DESC] = "Игра начинает кадр, пока предыдущий ждёт показа: намного меньше пропущенных кадров на "
@@ -923,6 +1005,8 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                                   "когда окно теряет фокус, как на Switch при нажатии Home; прерванная так загрузка "
                                   "может остановиться насовсем.",
 
+    [UI_MENU_SAVE_PROFILE] = "Профиль сохранений", [UI_MENU_PLAYER] = "Игрок %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "У каждого игрока свои сохранения, быстрые сохранения и время игры. При смене профиля игра перезапустится.",
     [UI_MENU_PLAY_TIME] = "Время в игре",
     [UI_MENU_PLAY_TIME_DESC] = "Время в игре за все запуски. Считается, пока окно игры в фокусе и игра рисует кадры. "
                                "Хранится в playtime.txt в папке профиля, рядом с сохранениями.",
@@ -994,6 +1078,10 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Чем ниже значение, тем сильнее слабая вибрация.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Вибрация триггеров (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Вибрация и в триггерах контроллера Xbox.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Сочетание оверлея производительности",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "По умолчанию (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "По умолчанию: нажатие обоих стиков переключает оверлей. Выкл.: оба нажатия "
+                                     "передаются в игру как обычно. F10 по-прежнему переключает оверлей.",
     [UI_MENU_PAD_LAYOUT] = "Раскладка кнопок",
     [UI_MENU_PAD_LAYOUT_DESC] = "Какая кнопка работает как A. Nintendo: правая, как на Switch. Xbox: нижняя, как "
                                 "подписано на контроллере Xbox (крест на контроллере PlayStation). Автоматически: "
@@ -1014,6 +1102,7 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
                              "управления, на экране остаётся прежняя подсказка.",
     [UI_MENU_PROMPTS_NINTENDO] = "Nintendo", [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation", [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Автоматически", [UI_MENU_PROMPTS_LIVE] = "Живые (текущее устройство)",
     [UI_MENU_PROMPTS_MISSING] = "нет файлов подсказок: запустите установку снова",
     [UI_MENU_PROMPTS_FAILED] = "файлы подсказок повреждены: запустите установку снова",
     [UI_MENU_PROMPTS_RESTART] = "подсказки сменятся после перезапуска",
@@ -1048,6 +1137,19 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_DIALOGUE_CLICK_DESC] = "Пока открыто окно диалога, левый щелчок нажимает B (продолжает текст и пропускает его прокрутку), а правый — A, вместо назначенных им кнопок (по умолчанию Y, она открывает журнал диалога, и ZL). В вариантах ответа по-прежнему работает указатель: левый щелчок выбирает (версия игры 1.4.3).",
     [UI_MENU_POINTER_IMAGE] = "Игровой курсор",
     [UI_MENU_POINTER_IMAGE_DESC] = "Пока курсор не захвачен (меню игры, это меню, после Esc), окно показывает собственный золотой наконечник вместо системной стрелки, по масштабу экрана.",
+    [UI_GAME_EXIT] = "Выйти на рабочий стол",
+    [UI_GAME_EXIT_CONFIRM] = "Выйти на рабочий стол?\nПрогресс после последнего сохранения будет потерян.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Выйти на рабочий стол?",
+    [UI_GAME_EXIT_YES] = "Выйти",
+    [UI_MENU_EXIT_BUTTONS] = "Выход на рабочий стол в меню игры",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Показывает пункт «Выйти на рабочий стол» на вкладке "
+        "«Система» меню паузы (над выходом на титульный экран) "
+        "и внизу титульного меню, там, где Switch 2 без пакета улучшения "
+        "показывает Nintendo Switch 2 Edition. Сначала спрашивает, затем "
+        "закрывает игру, как «Выйти из игры»: прогресс после "
+        "последнего сохранения теряется. Только версия игры "
+        "1.4.3.",
+    [UI_GAME_EXIT_CLOSING] = "Игра закрывается...",
     [UI_MENU_QUICKSAVE] = "Быстрое сохранение и загрузка",
     [UI_MENU_QUICKSAVE_DESC] = "Одна клавиша сразу сохраняет игру, другая загружает это сохранение (две строки ниже: по умолчанию F6 и F7, как в Half-Life), без всяких меню на экране. Только клавиатура и мышь, только версия игры 1.4.3. Быстрое сохранение просит игру сделать одно из её собственных автосохранений, поэтому заменяет самое старое автосохранение (ручное сохранение остаётся), держит его копию как быстрое сохранение (папка quicksave профиля) и пишет «Игра сохранена» вверху экрана. Быстрая загрузка держит картинку с надписью «Загрузка быстрого сохранения», пока за кадром проходит список загрузки игры, и игра загружает быстрое сохранение (около 5 с). Где игра сама не стала бы автосохраняться (сценка, диалог), ничего не сохраняется, и надпись говорит об этом.",
     [UI_MENU_QUICKSAVE_KEY] = "Клавиша быстрого сохранения",
@@ -1065,6 +1167,8 @@ static const char *const text_ru[UI_TEXT_COUNT] = {
     [UI_MENU_WALK_KEY_DESC] = "Удерживайте: стики клавиатуры отклоняются частично, и персонаж идёт, а не бежит. "
                               "Насколько — задаёт сила шага. Контроллер и мышь не затрагиваются.",
     [UI_MENU_WALK_KEY_TAKEN] = "также %s",
+    [UI_MENU_TOGGLE_ZL] = "Переключение ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Нажмите клавишу или кнопку мыши для ZL один раз, чтобы зажать ZL, и ещё раз, чтобы отпустить. Управление геймпадом не меняется.",
     [UI_MENU_WALK_SCALE] = "Сила шага",
     [UI_MENU_WALK_SCALE_DESC] = "Отклонение стиков клавиатуры при удержании клавиши шага. Половина — шаг, полное "
                                 "отклонение — бег.",
@@ -1412,8 +1516,10 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
 
     [UI_MENU_TITLE] = "Configurações",
     [UI_MENU_TAB_SCREEN] = "Tela", [UI_MENU_TAB_GAME] = "Jogo", [UI_MENU_TAB_SOUND] = "Som",
-    [UI_MENU_TAB_CONTROLS] = "Controles", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_MENU] = "Menu", [UI_MENU_TAB_ADVANCED] = "Avançado",
+    [UI_MENU_TAB_CONTROLS] = "Controles", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_ADVANCED] = "Avançado",
     [UI_MENU_TAB_MODS] = "Mods",
+    [UI_MENU_SAVE_PROFILE] = "Perfil de salvamento", [UI_MENU_PLAYER] = "Jogador %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Cada jogador tem seus próprios salvamentos, salvamentos rápidos e tempo de jogo. Trocar de perfil reinicia o jogo.",
     [UI_MENU_PLAY_TIME] = "Tempo de jogo",
     [UI_MENU_PLAY_TIME_DESC] = "Tempo no jogo somando todas as sessões, contado enquanto a janela do jogo está em foco e o "
                                "jogo desenha quadros. Fica em playtime.txt na pasta do perfil, junto dos saves.",
@@ -1457,6 +1563,19 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_AFTER_RESTART] = "após reiniciar", [UI_MENU_SET_BY_ENV] = "definido por variável de ambiente",
     [UI_MENU_SAVE_FAILED] = "não foi possível salvar as configurações",
     [UI_MENU_VERSION] = "TotK Recomp %s, jogo %s",
+    [UI_MENU_UPDATES] = "Atualizações",
+    [UI_MENU_UPDATE_DESC] = "Verifique se há uma nova versão do TotK Recomp e escolha um canal.",
+    [UI_MENU_UPDATE_CHECK] = "Verificar atualizações",
+    [UI_MENU_UPDATE_STABLE] = "Estável",
+    [UI_MENU_UPDATE_PREVIEW] = "Prévia",
+    [UI_MENU_UPDATE_CHECKING] = "Verificando atualizações...",
+    [UI_MENU_UPDATE_CURRENT] = "Você tem a versão mais recente.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Atualização disponível: %s",
+    [UI_MENU_UPDATE_FAILED] = "Falha na atualização. Verifique a conexão e tente novamente.",
+    [UI_MENU_UPDATE_INSTALL] = "Atualizar",
+    [UI_MENU_UPDATE_WARNING] = "Salve o jogo antes de continuar. O jogo fechará após o download.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Baixando...",
+    [UI_MENU_UPDATE_NOTES] = "Novidades",
 
     [UI_MENU_FULLSCREEN] = "Tela cheia", [UI_MENU_FULLSCREEN_DESC] = "O jogo ocupa a tela inteira; F11 alterna.",
     [UI_MENU_WINDOW_SIZE] = "Tamanho da janela",
@@ -1511,7 +1630,10 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_LIMIT_DESC] = "O máximo de quadros por segundo que o jogo desenha. Acima de 60 é experimental e "
                                "precisa de Velocidade do jogo pelo relógio.",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
-    [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
+    [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
+    [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     [UI_MENU_ASSUME_FOCUS] = "Continuar rodando fora de foco",
     [UI_MENU_ASSUME_FOCUS_DESC] = "Ligado (o padrão), o jogo continua rodando enquanto você está em outra janela, e o "
                                   "teclado fica sem efeito até a janela voltar para a frente. Desligado, ele pausa quando "
@@ -1574,6 +1696,10 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Valores menores deixam a vibração fraca mais forte.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Vibração dos gatilhos (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Também vibra os gatilhos de um controle de Xbox.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Atalho da sobreposição de desempenho",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Padrão (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Padrão: apertar os dois analógicos alterna a sobreposição. Desligado: ambos os "
+                                     "cliques passam normalmente para o jogo. F10 continua alternando a sobreposição.",
     [UI_MENU_PAD_LAYOUT] = "Layout dos botões",
     [UI_MENU_PAD_LAYOUT_DESC] = "Qual botão é o A. Nintendo: o da direita, como no Switch. Xbox: o de baixo, como "
                                 "indicado no controle de Xbox (cruz no controle de PlayStation). Automático escolhe "
@@ -1880,6 +2006,8 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Automático",
+    [UI_MENU_PROMPTS_LIVE] = "Ao vivo (o dispositivo em uso)",
     [UI_MENU_MOUSE_MODE] = "Câmera com o mouse",
     [UI_MENU_MOUSE_MODE_DESC] = "Direta: a câmera gira o quanto o mouse se move, como num jogo de PC, sem zona morta nem curva do analógico. Emulação do analógico: o mouse age como o analógico direito.",
     [UI_MENU_MOUSE_STICK] = "Emulação do analógico",
@@ -1892,6 +2020,16 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_DIALOGUE_CLICK_DESC] = "Enquanto uma caixa de diálogo está aberta, o clique esquerdo aperta B (continua o texto e pula a rolagem) e o direito aperta A, em vez dos botões aos quais estão atribuídos (Y por padrão, que abre o registro do diálogo, e ZL). As escolhas de diálogo continuam com o ponteiro: o clique esquerdo escolhe (jogo 1.4.3).",
     [UI_MENU_POINTER_IMAGE] = "Ponteiro do jogo",
     [UI_MENU_POINTER_IMAGE_DESC] = "Enquanto o cursor não está capturado (os menus do jogo, este menu, depois de Esc), a janela mostra uma ponta de flecha dourada própria em vez da seta do sistema, no tamanho da escala da tela.",
+    [UI_GAME_EXIT] = "Sair para a área de trabalho",
+    [UI_GAME_EXIT_CONFIRM] = "Sair para a área de trabalho?\nO progresso desde o último salvamento será perdido.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Sair para a área de trabalho?",
+    [UI_GAME_EXIT_YES] = "Sair",
+    [UI_MENU_EXIT_BUTTONS] = "Sair para a área de trabalho nos menus do jogo",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Mostra Sair para a área de trabalho na aba Sistema do menu de pausa (acima de Ir para a tela "
+        "de título) e no fim do menu de título, onde um Switch 2 sem o pacote de melhoria mostra "
+        "Nintendo Switch 2 Edition. Pergunta antes e então fecha o jogo como Sair do jogo: o progresso "
+        "desde o último salvamento é perdido. Somente na versão 1.4.3 do jogo.",
+    [UI_GAME_EXIT_CLOSING] = "Fechando o jogo...",
     [UI_MENU_QUICKSAVE] = "Salvamento e carregamento rápidos",
     [UI_MENU_QUICKSAVE_DESC] = "Uma tecla salva o jogo na hora e outra carrega esse salvamento (as duas linhas abaixo: F6 e F7 por padrão, como no Half-Life), sem nenhum menu na tela. Só teclado e mouse, só o jogo 1.4.3. O salvamento rápido pede ao jogo um dos seus próprios salvamentos automáticos, então substitui o salvamento automático mais antigo (o salvamento manual fica), guarda uma cópia dele como salvamento rápido (a pasta quicksave do perfil) e mostra \"Jogo salvo\" no alto da imagem. O carregamento rápido segura a imagem em \"Carregando o salvamento rápido\" enquanto passa pela lista de carregamento do jogo fora de vista, e o jogo carrega o salvamento rápido (cerca de 5 s). Onde o próprio jogo não faria um salvamento automático (uma cena, um diálogo), nada é salvo e a linha avisa.",
     [UI_MENU_QUICKSAVE_KEY] = "Tecla de salvamento rápido",
@@ -1929,6 +2067,8 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_WALK_KEY_DESC] = "Segure para inclinar os analógicos do teclado só em parte, assim o teclado anda em vez "
                               "de correr. A intensidade do andar define quanto. Controle e mouse não são afetados.",
     [UI_MENU_WALK_KEY_TAKEN] = "também %s",
+    [UI_MENU_TOGGLE_ZL] = "Alternar ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Pressione a tecla ou o botão do mouse atribuído a ZL uma vez para segurar e outra para soltar. O controle continua igual.",
     [UI_MENU_WALK_SCALE] = "Intensidade do andar",
     [UI_MENU_WALK_SCALE_DESC] = "A inclinação dos analógicos do teclado enquanto a tecla de andar está segura. Metade "
                                 "é andar, a inclinação total é correr.",
@@ -1991,7 +2131,19 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_GRASS_RANGE] = "Alcance da grama",
     [UI_MENU_GRASS_RANGE_DESC] = "Até onde a grama cresce ao redor da câmera (62,5 m no jogo). Mais alto mantém a "
                                  "grama dos campos mais longe em vez de ela surgir logo à sua frente; mais baixo "
-                                 "desenha menos grama. Vale no próximo início.",
+                                 "desenha menos grama. Na versão 1.4.3 do jogo também afasta o ponto onde as folhas de "
+                                 "grama surgem: elas vão a raiz quadrada do valor mais longe (o dobro a 400 %), e "
+                                 "valores altos desenham mais grama distante, o que custa tempo de CPU e de GPU. Vale "
+                                 "no próximo início.",
+    [UI_MENU_DRAW_DISTANCE] = "Alcance de renderização",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Até onde objetos estáticos do cenário (árvores, rochas, ruínas e cavernas) "
+                                   "permanecem visíveis. Níveis mais altos aumentam a distância de exibição e "
+                                   "carregamento (1,20x, 1,35x, 1,50x) e ampliam a faixa de LOD médio (de 50 para 60, "
+                                   "70 ou 80 m), com limite de 1000 m para exibição e 1050 m para carregamento. Vale "
+                                   "no próximo início.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Sutil (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Equilibrado (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Estendido (1,50x)",
     [UI_MENU_CONTACT_SHADOWS] = "Sombras de contato",
     [UI_MENU_CONTACT_SHADOWS_DESC] = "Pequenas sombras do sol que os mapas de sombra não pegam: nos pés, sob pedras, "
                                      "na grama e em dobras. Traçadas na tela depois da iluminação. Vale no próximo "
@@ -2042,6 +2194,10 @@ static const char *const text_pt_br[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: não oferecido para esta GPU",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: faltam as bibliotecas FSR da AMD",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: só no Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: não oferecido para esta GPU",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: falta a biblioteca libxess.dll",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: só no Windows",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_GPU] = "DLSS: precisa de uma GPU NVIDIA RTX",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_DLL] = "DLSS: falta o " DLSS_FILE,
     [UI_MENU_FSR_SHARPNESS] = "Nitidez do FSR",
@@ -2142,9 +2298,10 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "声音",
     [UI_MENU_TAB_CONTROLS] = "操作",
     [UI_MENU_TAB_AMIIBO] = "amiibo",
-    [UI_MENU_TAB_MENU] = "菜单",
     [UI_MENU_TAB_ADVANCED] = "高级",
     [UI_MENU_TAB_MODS] = "模组",
+    [UI_MENU_SAVE_PROFILE] = "存档管理", [UI_MENU_PLAYER] = "玩家 %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "每位玩家的存档、快速存档和游戏时长互相独立。切换玩家会重启游戏。",
     [UI_MENU_PLAY_TIME] = "游戏时间",
     [UI_MENU_PLAY_TIME_DESC] = "所有运行累计的游戏时间，仅在游戏窗口处于焦点且游戏正在绘制画面时计时。"
                                "保存在配置文件夹的 playtime.txt 中，与存档放在一起。",
@@ -2182,6 +2339,19 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "由环境变量设定",
     [UI_MENU_SAVE_FAILED] = "无法保存设置",
     [UI_MENU_VERSION] = "TotK Recomp %s，游戏 %s",
+    [UI_MENU_UPDATES] = "更新",
+    [UI_MENU_UPDATE_DESC] = "检查 TotK Recomp 是否有新版本并选择更新通道。",
+    [UI_MENU_UPDATE_CHECK] = "检查更新",
+    [UI_MENU_UPDATE_STABLE] = "稳定版",
+    [UI_MENU_UPDATE_PREVIEW] = "预览版",
+    [UI_MENU_UPDATE_CHECKING] = "正在检查更新...",
+    [UI_MENU_UPDATE_CURRENT] = "已是最新版本。",
+    [UI_MENU_UPDATE_AVAILABLE] = "发现新版本：%s",
+    [UI_MENU_UPDATE_FAILED] = "更新失败。请检查网络连接后重试。",
+    [UI_MENU_UPDATE_INSTALL] = "更新",
+    [UI_MENU_UPDATE_WARNING] = "请先保存游戏。下载完成后游戏将关闭。",
+    [UI_MENU_UPDATE_DOWNLOAD] = "正在下载...",
+    [UI_MENU_UPDATE_NOTES] = "更新内容",
     [UI_MENU_FULLSCREEN] = "全屏",
     [UI_MENU_FULLSCREEN_DESC] = "游戏铺满屏幕；按 F11 切换。",
     [UI_MENU_WINDOW_SIZE] = "窗口大小",
@@ -2270,6 +2440,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
@@ -2334,6 +2506,9 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "数值越低，弱振动越强。",
     [UI_MENU_RUMBLE_TRIGGERS] = "扳机振动（Xbox）",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Xbox 手柄的扳机也会振动。",
+    [UI_MENU_PERF_OVERLAY_PAD] = "性能叠层快捷键",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "默认 (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "默认：同时按下两个摇杆切换性能叠层。关：两个摇杆按键正常传递给游戏。F10 仍可切换叠层。",
     [UI_MENU_PAD_LAYOUT] = "按键布局",
     [UI_MENU_PAD_LAYOUT_DESC] = "哪个按键是 A。Nintendo：右侧按键，与 Switch 相同。Xbox：下方按键，"
                                 "与 Xbox 手柄上的标注一致（PlayStation 手柄上为叉键）。自动："
@@ -2701,6 +2876,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "自动",
+    [UI_MENU_PROMPTS_LIVE] = "实时（当前使用的设备）",
     [UI_MENU_MOUSE_MODE] = "鼠标视角",
     [UI_MENU_MOUSE_MODE_DESC] = "直接：镜头按鼠标移动的距离转动，与电脑游戏相同，没有摇杆死区和响应曲线。摇杆模拟：鼠标相当于右摇杆。",
     [UI_MENU_MOUSE_STICK] = "摇杆模拟",
@@ -2713,6 +2890,15 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_DIALOGUE_CLICK_DESC] = "对话框打开时，鼠标左键按下 B 键（继续对话并跳过文字滚动），右键按下 A 键，而不是它们所绑定的按键（默认为 Y，会打开对话记录；以及 ZL）。对话选项仍使用指针：左键选择（游戏 1.4.3）。",
     [UI_MENU_POINTER_IMAGE] = "游戏指针",
     [UI_MENU_POINTER_IMAGE_DESC] = "光标未被捕获时（游戏菜单、本菜单、按 Esc 之后），窗口显示自带的金色箭头，而不是系统箭头，大小随屏幕缩放。",
+    [UI_GAME_EXIT] = "退出到桌面",
+    [UI_GAME_EXIT_CONFIRM] = "要退出到桌面吗？\n上次存档之后的进度将会丢失。",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "要退出到桌面吗？",
+    [UI_GAME_EXIT_YES] = "退出",
+    [UI_MENU_EXIT_BUTTONS] = "在游戏菜单中退出到桌面",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "在暂停菜单“系统”页（“返回标题画面”上方）和标题菜单底部显示“退出到桌面”，即未购买升级包的 "
+        "Switch 2 显示 Nintendo Switch 2 Edition 的位置。先确认，再像“退出游戏”一样关闭游戏：上次存档之后的进度会丢失。仅限游戏版本 "
+        "1.4.3。",
+    [UI_GAME_EXIT_CLOSING] = "正在关闭游戏…",
     [UI_MENU_QUICKSAVE] = "快速存档与读档",
     [UI_MENU_QUICKSAVE_DESC] = "一个键立即保存游戏，另一个键读取该存档（见下方两行：默认 F6 和 F7，与 Half-Life 相同），屏幕上不会出现任何菜单。仅限键盘和鼠标按键，仅限游戏 1.4.3。快速存档会让游戏自己进行一次自动存档，因此会替换最旧的自动存档（手动存档保留），并将其副本保存为快速存档（配置文件中的 quicksave 文件夹），画面顶部显示“游戏已保存”。快速读档时画面停留在“正在读取快速存档”，同时在后台走完游戏的读档列表，游戏随即读取快速存档（约 5 秒）。在游戏本身不会自动存档的地方（过场动画、对话），不会保存，并会显示提示。",
     [UI_MENU_QUICKSAVE_KEY] = "快速存档键",
@@ -2746,6 +2932,8 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_WALK_KEY] = "步行键",
     [UI_MENU_WALK_KEY_DESC] = "按住时键盘模拟的摇杆只推到一部分，使键盘操作走路而不是奔跑。推动幅度由步行幅度决定。手柄和鼠标不受影响。",
     [UI_MENU_WALK_KEY_TAKEN] = "同时为 %s",
+    [UI_MENU_TOGGLE_ZL] = "切换 ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "按一下绑定到 ZL 的键盘按键或鼠标按钮即可保持按住，再按一下松开。手柄操作不变。",
     [UI_MENU_WALK_SCALE] = "步行幅度",
     [UI_MENU_WALK_SCALE_DESC] = "按住步行键时键盘摇杆的推动幅度。一半为走路，推满为奔跑。",
     [UI_MENU_FREECAM] = "自由镜头",
@@ -2791,7 +2979,13 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SHADOW_RANGE] = "阴影级联范围",
     [UI_MENU_SHADOW_RANGE_DESC] = "把阴影变柔和的分界（游戏中为 20、40、80 和 160 米）推得更远。阴影贴图会覆盖更大的地面，请同时提高阴影分辨率。下次启动时生效。",
     [UI_MENU_GRASS_RANGE] = "草地范围",
-    [UI_MENU_GRASS_RANGE_DESC] = "镜头周围长草的距离（游戏中为 62.5 米）。调高后草地延伸得更远，不会在你面前才长出来；调低则少画一些草。下次启动时生效。",
+    [UI_MENU_GRASS_RANGE_DESC] = "镜头周围长草的距离（游戏中为 62.5 米）。调高后草地延伸得更远，不会在你面前才长出来；调低则少画一些草。在游戏 1.4.3 版本中，它还会推远草叶突然出现的位置：草叶可见距离为设定值的平方根倍（400% 时为两倍），"
+                                 "设定值较高时会绘制更多远处的草，占用更多 CPU 和 GPU 时间。下次启动时生效。",
+    [UI_MENU_DRAW_DISTANCE] = "绘制距离",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "游戏保留静态场景（地形道具、树木、岩石、废墟、洞穴）的距离。调高后缩放显示与加载半径（1.20x、1.35x、1.50x）并扩展中间 LOD 带（50 -> 60、70、80 米）。显示半径上限 1000 米；加载半径至少比显示半径多 20 米且上限 1050 米。下次启动时生效。",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "微弱 (1.20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "平衡 (1.35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "扩展 (1.50x)",
     [UI_MENU_CONTACT_SHADOWS] = "接触阴影",
     [UI_MENU_CONTACT_SHADOWS_DESC] = "阴影贴图遗漏的细小太阳阴影：脚下、石头下、草丛和褶皱中。在光照之后于屏幕空间追踪。下次启动时生效。",
     [UI_MENU_PCSS] = "柔和阴影",
@@ -2833,6 +3027,10 @@ static const char *const text_zh_hans[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4：此显卡不提供",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4：缺少 AMD 的 FSR 库",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4：仅限 Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS：此显卡不提供",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS：缺少 libxess.dll",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS：仅限 Windows",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_GPU] = "DLSS：需要 NVIDIA RTX 显卡",
     [UI_MENU_SCENE_UPSCALER_NO_DLSS_DLL] = "DLSS：缺少 " DLSS_FILE,
     [UI_MENU_FSR_SHARPNESS] = "FSR 锐度",
@@ -2911,7 +3109,6 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "Ton",
     [UI_MENU_TAB_CONTROLS] = "Steuerung",
     [UI_MENU_TAB_AMIIBO] = "Amiibo",
-    [UI_MENU_TAB_MENU] = "Menü",
     [UI_MENU_TAB_ADVANCED] = "Erweitert",
     [UI_MENU_CONTINUE] = "Weiter",
     [UI_MENU_QUIT] = "Spiel beenden",
@@ -2923,6 +3120,19 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "durch Umgebungsvariable gesetzt",
     [UI_MENU_SAVE_FAILED] = "Einstellungen konnten nicht gespeichert werden",
     [UI_MENU_VERSION] = "TotK Recomp %s, Spiel %s",
+    [UI_MENU_UPDATES] = "Updates",
+    [UI_MENU_UPDATE_DESC] = "Nach einer neuen Version von TotK Recomp suchen und den Update-Kanal wählen.",
+    [UI_MENU_UPDATE_CHECK] = "Nach Updates suchen",
+    [UI_MENU_UPDATE_STABLE] = "Stabil",
+    [UI_MENU_UPDATE_PREVIEW] = "Vorschau",
+    [UI_MENU_UPDATE_CHECKING] = "Suche nach Updates...",
+    [UI_MENU_UPDATE_CURRENT] = "Die Version ist aktuell.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Update verfügbar: %s",
+    [UI_MENU_UPDATE_FAILED] = "Update fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.",
+    [UI_MENU_UPDATE_INSTALL] = "Aktualisieren",
+    [UI_MENU_UPDATE_WARNING] = "Speichere zuerst deinen Spielstand. Nach dem Download wird das Spiel geschlossen.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Download läuft...",
+    [UI_MENU_UPDATE_NOTES] = "Neuerungen",
     [UI_MENU_FULLSCREEN] = "Vollbild",
     [UI_MENU_FULLSCREEN_DESC] = "Das Spiel füllt den Bildschirm; F11 schaltet um.",
     [UI_MENU_WINDOW_SIZE] = "Fenstergröße",
@@ -3059,7 +3269,18 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_GRASS_RANGE] = "Grasreichweite",
     [UI_MENU_GRASS_RANGE_DESC] = "Wie weit um die Kamera herum Gras wächst (im Spiel 62,5 m). Höher hält das Gras auf "
                                  "Wiesen weiter draußen, statt es erst direkt vor dir wachsen zu lassen; niedriger "
-                                 "zeichnet weniger davon. Wirkt beim nächsten Start.",
+                                 "zeichnet weniger davon. In Spielversion 1.4.3 verschiebt es auch die Stelle, an der "
+                                 "Grashalme auftauchen: Sie reichen um die Wurzel des Werts weiter (bei 400 % doppelt "
+                                 "so weit), und hohe Werte zeichnen mehr fernes Gras, was CPU- und GPU-Zeit kostet. "
+                                 "Wirkt beim nächsten Start.",
+    [UI_MENU_DRAW_DISTANCE] = "Zeichendistanz",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Wie weit das Spiel statische Szenerie (Geländeobjekte, Bäume, Felsen, Ruinen, Höhlen) "
+                                   "lädt. Höher skaliert Anzeige- und Laderadius (1,20x, 1,35x, 1,50x) und verbreitert "
+                                   "das mittlere LOD-Band (50 -> 60, 70, 80 m). Anzeigeradius max. 1000 m; Laderadius "
+                                   "mind. 20 m über Anzeigeradius und max. 1050 m. Wirkt beim nächsten Start.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Subtil (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Ausgewogen (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Erweitert (1,50x)",
     [UI_MENU_DLSS_PRESET] = "DLSS-Modell",
     [UI_MENU_DLSS_PRESET_DESC] = "Welches DLSS-Modell läuft. Automatisch folgt der Empfehlung von NVIDIA je Modus: K "
                                  "für DLAA, Qualität und Ausgewogen, M für Leistung, L für Ultra-Leistung. J: etwas "
@@ -3115,6 +3336,10 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: für diese GPU nicht angeboten",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: Die FSR-Bibliotheken von AMD fehlen",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: nur unter Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: für diese GPU nicht angeboten",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: libxess.dll fehlt",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: nur unter Windows",
     [UI_MENU_FPS_LIMIT] = "Bildratenbegrenzung",
     [UI_MENU_FPS_LIMIT_DESC] = "Die höchste Bildrate, die das Spiel zeichnet. Über 60 ist experimentell und erfordert "
                                "„Spieltempo folgt der Uhr“.",
@@ -3122,6 +3347,8 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
@@ -3161,6 +3388,8 @@ static const char *const text_de[UI_TEXT_COUNT] = {
                                   "und die Tastatur bleibt still, bis das Fenster wieder vorne ist. Aus: Es pausiert, "
                                   "wenn sein Fenster den Fokus verliert, wie auf der Switch beim Drücken von Home; "
                                   "ein so unterbrochener Ladevorgang kann dauerhaft hängen bleiben.",
+    [UI_MENU_SAVE_PROFILE] = "Speicherprofil", [UI_MENU_PLAYER] = "Spieler %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Jeder Spieler hat eigene Spielstände, Schnellspeicherstände und Spielzeit. Ein Wechsel startet das Spiel neu.",
     [UI_MENU_PLAY_TIME] = "Spielzeit",
     [UI_MENU_PLAY_TIME_DESC] = "Zeit im Spiel über alle Sitzungen, gezählt, solange das Spielfenster den Fokus hat "
                                "und das Spiel Bilder zeichnet. Gespeichert in playtime.txt im Profilordner, neben den "
@@ -3244,6 +3473,10 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Niedrigere Werte verstärken schwache Vibration.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Trigger-Vibration (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Lässt auch die Trigger eines Xbox-Controllers vibrieren.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Leistungs-Overlay-Tastenkürzel",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Standard (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Standard: Beide Stick-Klicks schalten das Overlay um. Aus: Beide Klicks werden "
+                                     "normal ans Spiel weitergegeben. F10 schaltet das Overlay weiterhin um.",
     [UI_MENU_PAD_LAYOUT] = "Tastenbelegung",
     [UI_MENU_PAD_LAYOUT_DESC] = "Welche Taste A ist. Nintendo: die rechte, wie auf der Switch. Xbox: die untere, wie "
                                 "auf einem Xbox-Controller beschriftet (Kreuz auf einem PlayStation-Controller). "
@@ -3269,6 +3502,8 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Automatisch",
+    [UI_MENU_PROMPTS_LIVE] = "Live (das genutzte Gerät)",
     [UI_MENU_PROMPTS_MISSING] = "Symboldateien fehlen: Setup erneut ausführen",
     [UI_MENU_PROMPTS_FAILED] = "Symboldateien beschädigt: Setup erneut ausführen",
     [UI_MENU_PROMPTS_RESTART] = "Symbole ändern sich nach Neustart",
@@ -3321,6 +3556,16 @@ static const char *const text_de[UI_TEXT_COUNT] = {
     [UI_MENU_POINTER_IMAGE_DESC] = "Solange der Cursor nicht gefangen ist (Spielmenüs, dieses Menü, nach Esc), zeigt "
                                    "das Fenster statt des Systempfeils eine eigene goldene Pfeilspitze, passend zur "
                                    "Skalierung des Bildschirms.",
+    [UI_GAME_EXIT] = "Zum Desktop",
+    [UI_GAME_EXIT_CONFIRM] = "Zum Desktop beenden?\nFortschritt seit dem letzten Speichern geht verloren.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Zum Desktop beenden?",
+    [UI_GAME_EXIT_YES] = "Beenden",
+    [UI_MENU_EXIT_BUTTONS] = "Zum Desktop in den Spielmenüs",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Zeigt „Zum Desktop“ im Reiter „System“ des Pausenmenüs (über „Zum Titelbildschirm“) "
+        "und unten im Titelmenü, wo eine Switch 2 ohne Upgrade-Paket Nintendo Switch 2 Edition zeigt. "
+        "Fragt zuerst nach und beendet das Spiel dann wie „Spiel beenden“: Fortschritt seit dem "
+        "letzten Speichern geht verloren. Nur Spielversion 1.4.3.",
+    [UI_GAME_EXIT_CLOSING] = "Das Spiel wird beendet...",
     [UI_MENU_QUICKSAVE] = "Schnellspeichern/-laden",
     [UI_MENU_QUICKSAVE_DESC] = "Eine Taste speichert das Spiel sofort, eine andere lädt diesen Spielstand (die zwei "
                                "Zeilen darunter: standardmäßig F6 und F7, wie in Half-Life), ohne Menü auf dem "
@@ -3354,6 +3599,8 @@ static const char *const text_de[UI_TEXT_COUNT] = {
                               "geht statt rennt. Der Geh-Anteil legt fest, wie weit. Controller und Maus sind nicht "
                               "betroffen.",
     [UI_MENU_WALK_KEY_TAKEN] = "auch %s",
+    [UI_MENU_TOGGLE_ZL] = "ZL umschalten",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Die zugewiesene Tastatur- oder Maustaste einmal drücken, um ZL zu halten, und erneut, um loszulassen. Die Gamepad-Steuerung bleibt unverändert.",
     [UI_MENU_WALK_SCALE] = "Geh-Anteil",
     [UI_MENU_WALK_SCALE_DESC] = "Die Neigung der Tastatur-Sticks, solange die Gehen-Taste gehalten wird. Die Hälfte "
                                 "ist Gehen, volle Neigung Rennen.",
@@ -3847,7 +4094,6 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "Son",
     [UI_MENU_TAB_CONTROLS] = "Commandes",
     [UI_MENU_TAB_AMIIBO] = "Amiibo",
-    [UI_MENU_TAB_MENU] = "Menu",
     [UI_MENU_TAB_ADVANCED] = "Avancé",
     [UI_MENU_CONTINUE] = "Continuer",
     [UI_MENU_QUIT] = "Quitter le jeu",
@@ -3859,6 +4105,19 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "fixé par une variable d'environnement",
     [UI_MENU_SAVE_FAILED] = "impossible d'enregistrer les paramètres",
     [UI_MENU_VERSION] = "TotK Recomp %s, jeu %s",
+    [UI_MENU_UPDATES] = "Mises à jour",
+    [UI_MENU_UPDATE_DESC] = "Rechercher une nouvelle version de TotK Recomp et choisir un canal de mise à jour.",
+    [UI_MENU_UPDATE_CHECK] = "Vérifier les mises à jour",
+    [UI_MENU_UPDATE_STABLE] = "Stable",
+    [UI_MENU_UPDATE_PREVIEW] = "Aperçu",
+    [UI_MENU_UPDATE_CHECKING] = "Recherche de mises à jour...",
+    [UI_MENU_UPDATE_CURRENT] = "Votre version est à jour.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Mise à jour disponible : %s",
+    [UI_MENU_UPDATE_FAILED] = "Échec de la mise à jour. Vérifiez votre connexion et réessayez.",
+    [UI_MENU_UPDATE_INSTALL] = "Mettre à jour",
+    [UI_MENU_UPDATE_WARNING] = "Sauvegardez votre partie. Le jeu se fermera à la fin du téléchargement.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Téléchargement...",
+    [UI_MENU_UPDATE_NOTES] = "Nouveautés",
     [UI_MENU_FULLSCREEN] = "Plein écran",
     [UI_MENU_FULLSCREEN_DESC] = "Le jeu remplit l'écran ; F11 bascule.",
     [UI_MENU_WINDOW_SIZE] = "Taille de la fenêtre",
@@ -3998,7 +4257,18 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_GRASS_RANGE] = "Portée de l'herbe",
     [UI_MENU_GRASS_RANGE_DESC] = "Jusqu'où l'herbe pousse autour de la caméra (dans le jeu : 62,5 m). Plus haut garde "
                                  "l'herbe des prairies plus loin au lieu de la faire pousser juste devant vous ; plus "
-                                 "bas en dessine moins. Prend effet au prochain démarrage.",
+                                 "bas en dessine moins. Dans la version 1.4.3 du jeu, il recule aussi l'endroit où les "
+                                 "brins d'herbe apparaissent : ils portent la racine carrée du réglage plus loin (deux "
+                                 "fois plus loin à 400 %), et les valeurs élevées dessinent plus d'herbe lointaine, ce "
+                                 "qui coûte du temps CPU et GPU. Prend effet au prochain démarrage.",
+    [UI_MENU_DRAW_DISTANCE] = "Distance de rendu",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Jusqu'où le jeu garde le décor statique (objets de terrain, arbres, rochers, ruines, grottes). "
+                                   "Plus haut met à l'échelle les rayons d'affichage et de chargement (1,20x, 1,35x, 1,50x) et "
+                                   "élargit la bande LOD moyenne (50 -> 60, 70, 80 m). Rayon d'affichage max 1000 m ; rayon "
+                                   "de chargement au moins 20 m au-delà et max 1050 m. Prend effet au prochain démarrage.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Subtil (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Équilibré (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Étendu (1,50x)",
     [UI_MENU_DLSS_PRESET] = "Modèle DLSS",
     [UI_MENU_DLSS_PRESET_DESC] = "Le modèle DLSS utilisé. Automatique suit les conseils de NVIDIA pour chaque mode : "
                                  "K pour DLAA, Qualité et Équilibré, M pour Performance, L pour Ultra Performance. J "
@@ -4055,6 +4325,10 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4 : non proposé pour ce GPU",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4 : les bibliothèques FSR d'AMD sont absentes",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4 : Windows uniquement",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS : non proposé pour ce GPU",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS : la bibliothèque libxess.dll est absente",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS : Windows uniquement",
     [UI_MENU_FPS_LIMIT] = "Limite d'images par seconde",
     [UI_MENU_FPS_LIMIT_DESC] = "Le nombre maximal d'images par seconde que dessine le jeu. Au-delà de 60, c'est "
                                "expérimental et demande « Vitesse du jeu selon l'horloge ».",
@@ -4062,6 +4336,8 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_40] = "40 IPS",
     [UI_MENU_FPS_45] = "45 IPS",
     [UI_MENU_FPS_60] = "60 IPS",
+    [UI_MENU_FPS_72] = "72 IPS",
+    [UI_MENU_FPS_80] = "80 IPS",
     [UI_MENU_FPS_90] = "90 IPS",
     [UI_MENU_FPS_120] = "120 IPS",
     [UI_MENU_FPS_144] = "144 IPS",
@@ -4100,6 +4376,8 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
                                   "et le clavier reste muet jusqu'au retour de la fenêtre au premier plan. Désactivé, "
                                   "il se met en pause quand sa fenêtre perd le focus, comme sur la Switch quand on "
                                   "appuie sur Home ; un chargement interrompu ainsi peut se bloquer définitivement.",
+    [UI_MENU_SAVE_PROFILE] = "Profil de sauvegarde", [UI_MENU_PLAYER] = "Joueur %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Chaque joueur a ses propres sauvegardes, sauvegardes rapides et temps de jeu. Changer de profil relance le jeu.",
     [UI_MENU_PLAY_TIME] = "Temps de jeu",
     [UI_MENU_PLAY_TIME_DESC] = "Le temps passé dans le jeu sur toutes les sessions, compté tant que la fenêtre du jeu "
                                "a le focus et que le jeu dessine des images. Conservé dans playtime.txt dans le "
@@ -4185,6 +4463,10 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Des valeurs plus basses renforcent les vibrations faibles.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Vibration des gâchettes (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Fait aussi vibrer les gâchettes d'une manette Xbox.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Raccourci de l'overlay de performances",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Par défaut (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Par défaut : appuyer sur les deux sticks fait défiler l'overlay. Désactivé : "
+                                     "les deux clics sont transmis au jeu normalement. F10 reste disponible.",
     [UI_MENU_PAD_LAYOUT] = "Disposition des boutons",
     [UI_MENU_PAD_LAYOUT_DESC] = "Quel bouton est A. Nintendo : celui de droite, comme sur une Switch. Xbox : celui du "
                                 "bas, comme indiqué sur une manette Xbox (croix sur une manette PlayStation). "
@@ -4210,6 +4492,8 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Automatique",
+    [UI_MENU_PROMPTS_LIVE] = "En direct (l'appareil utilisé)",
     [UI_MENU_PROMPTS_MISSING] = "fichiers d'icônes manquants : relancez l'installation",
     [UI_MENU_PROMPTS_FAILED] = "fichiers d'icônes endommagés : relancez l'installation",
     [UI_MENU_PROMPTS_RESTART] = "les icônes changent après redémarrage",
@@ -4265,6 +4549,16 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
     [UI_MENU_POINTER_IMAGE_DESC] = "Quand le curseur n'est pas capturé (menus du jeu, ce menu, après Échap), la "
                                    "fenêtre affiche sa propre pointe de flèche dorée au lieu de la flèche du système, "
                                    "à la taille de l'échelle de l'écran.",
+    [UI_GAME_EXIT] = "Quitter vers le bureau",
+    [UI_GAME_EXIT_CONFIRM] = "Quitter vers le bureau ?\nLa progression depuis la dernière sauvegarde sera perdue.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Quitter vers le bureau ?",
+    [UI_GAME_EXIT_YES] = "Quitter",
+    [UI_MENU_EXIT_BUTTONS] = "Quitter vers le bureau dans les menus du jeu",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Affiche « Quitter vers le bureau » dans l'onglet Système du menu pause (au-dessus du retour "
+        "à l'écran titre) et en bas du menu titre, là où une Switch 2 sans le pack d'amélioration "
+        "affiche Nintendo Switch 2 Edition. Demande d'abord, puis ferme le jeu comme « Quitter le "
+        "jeu » : la progression depuis la dernière sauvegarde est perdue. Version 1.4.3 du jeu uniquement.",
+    [UI_GAME_EXIT_CLOSING] = "Fermeture du jeu...",
     [UI_MENU_QUICKSAVE] = "Sauvegarde/chargement rapide",
     [UI_MENU_QUICKSAVE_DESC] = "Une touche sauvegarde la partie immédiatement et une autre charge cette sauvegarde "
                                "(les deux lignes ci-dessous : F6 et F7 par défaut, comme dans Half-Life), sans aucun "
@@ -4298,6 +4592,8 @@ static const char *const text_fr[UI_TEXT_COUNT] = {
                               "marche au lieu de courir. Le facteur de marche fixe de combien. La manette et la "
                               "souris ne sont pas concernées.",
     [UI_MENU_WALK_KEY_TAKEN] = "aussi %s",
+    [UI_MENU_TOGGLE_ZL] = "Basculer ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Appuyez une fois sur la touche ou le bouton de souris associé à ZL pour maintenir ZL, puis à nouveau pour relâcher. La manette reste inchangée.",
     [UI_MENU_WALK_SCALE] = "Facteur de marche",
     [UI_MENU_WALK_SCALE_DESC] = "L'inclinaison des sticks du clavier pendant que la touche de marche est maintenue. "
                                 "La moitié est une marche, l'inclinaison complète une course.",
@@ -4806,7 +5102,6 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "Sonido",
     [UI_MENU_TAB_CONTROLS] = "Controles",
     [UI_MENU_TAB_AMIIBO] = "Amiibo",
-    [UI_MENU_TAB_MENU] = "Menú",
     [UI_MENU_TAB_ADVANCED] = "Avanzado",
     [UI_MENU_CONTINUE] = "Continuar",
     [UI_MENU_QUIT] = "Salir del juego",
@@ -4818,6 +5113,19 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "fijado por una variable de entorno",
     [UI_MENU_SAVE_FAILED] = "no se pudieron guardar los ajustes",
     [UI_MENU_VERSION] = "TotK Recomp %s, juego %s",
+    [UI_MENU_UPDATES] = "Actualizaciones",
+    [UI_MENU_UPDATE_DESC] = "Busca una nueva versión de TotK Recomp y elige un canal de actualizaciones.",
+    [UI_MENU_UPDATE_CHECK] = "Buscar actualizaciones",
+    [UI_MENU_UPDATE_STABLE] = "Estable",
+    [UI_MENU_UPDATE_PREVIEW] = "Preliminar",
+    [UI_MENU_UPDATE_CHECKING] = "Buscando actualizaciones...",
+    [UI_MENU_UPDATE_CURRENT] = "Tienes la última versión.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Actualización disponible: %s",
+    [UI_MENU_UPDATE_FAILED] = "Error de actualización. Comprueba la conexión e inténtalo de nuevo.",
+    [UI_MENU_UPDATE_INSTALL] = "Actualizar",
+    [UI_MENU_UPDATE_WARNING] = "Guarda la partida antes de continuar. El juego se cerrará cuando termine la descarga.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Descargando...",
+    [UI_MENU_UPDATE_NOTES] = "Novedades",
     [UI_MENU_FULLSCREEN] = "Pantalla completa",
     [UI_MENU_FULLSCREEN_DESC] = "El juego ocupa toda la pantalla; F11 la alterna.",
     [UI_MENU_WINDOW_SIZE] = "Tamaño de la ventana",
@@ -4955,7 +5263,18 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_GRASS_RANGE] = "Alcance de hierba",
     [UI_MENU_GRASS_RANGE_DESC] = "Hasta qué distancia alrededor de la cámara crece la hierba (en el juego: 62,5 m). "
                                  "Más mantiene visible la hierba de los prados más lejos en lugar de hacerla crecer "
-                                 "justo delante de ti; menos dibuja menos hierba. Se aplica en el próximo inicio.",
+                                 "justo delante de ti; menos dibuja menos hierba. En la versión 1.4.3 del juego "
+                                 "también aleja el punto donde aparecen las briznas: llegan la raíz cuadrada del valor "
+                                 "más lejos (el doble a 400 %), y los valores altos dibujan más hierba lejana, lo que "
+                                 "cuesta tiempo de CPU y de GPU. Se aplica en el próximo inicio.",
+    [UI_MENU_DRAW_DISTANCE] = "Distancia de dibujo",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Hasta dónde el juego mantiene el escenario estático (objetos de terreno, árboles, rocas, ruinas, cuevas). "
+                                   "Más alto escala los radios de visualización y carga (1,20x, 1,35x, 1,50x) y ensancha la "
+                                   "banda LOD media (50 -> 60, 70, 80 m). Radio de visualización máx. 1000 m; radio de "
+                                   "carga al menos 20 m más y máx. 1050 m. Se aplica en el próximo inicio.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Sutil (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Equilibrado (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Extendida (1,50x)",
     [UI_MENU_DLSS_PRESET] = "Modelo DLSS",
     [UI_MENU_DLSS_PRESET_DESC] = "Qué modelo de DLSS se usa. Automático sigue el consejo de NVIDIA para cada modo: K "
                                  "para DLAA, Calidad y Equilibrado, M para Rendimiento, L para Ultrarrendimiento. J: "
@@ -5010,6 +5329,10 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: no disponible para esta GPU",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: faltan las bibliotecas FSR de AMD",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: solo en Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: no disponible para esta GPU",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: falta libxess.dll",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: solo en Windows",
     [UI_MENU_FPS_LIMIT] = "Límite de fotogramas",
     [UI_MENU_FPS_LIMIT_DESC] = "El máximo de fotogramas por segundo que dibuja el juego. Por encima de 60 es "
                                "experimental y requiere «Velocidad del juego según el reloj».",
@@ -5017,6 +5340,8 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
@@ -5056,6 +5381,8 @@ static const char *const text_es[UI_TEXT_COUNT] = {
                                   "no responde hasta que la ventana vuelve al frente. No: se pausa cuando su ventana "
                                   "pierde el foco, como en Switch al pulsar Home; una carga interrumpida así puede "
                                   "quedarse bloqueada.",
+    [UI_MENU_SAVE_PROFILE] = "Perfil de guardado", [UI_MENU_PLAYER] = "Jugador %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Cada jugador tiene sus propias partidas guardadas, guardados rápidos y tiempo de juego. Cambiar de perfil reinicia el juego.",
     [UI_MENU_PLAY_TIME] = "Tiempo de juego",
     [UI_MENU_PLAY_TIME_DESC] = "Tiempo en el juego en todas las sesiones, contado mientras la ventana del juego tiene "
                                "el foco y el juego dibuja fotogramas. Se guarda en playtime.txt en la carpeta del "
@@ -5138,6 +5465,10 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Los valores bajos refuerzan la vibración débil.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Vibración de gatillos (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Hace vibrar también los gatillos de un mando Xbox.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Atajo de la superposición de rendimiento",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Predeterminado (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Predeterminado: pulsar ambos sticks alterna la superposición. No: ambos clics "
+                                     "llegan al juego normalmente. F10 sigue alternando la superposición.",
     [UI_MENU_PAD_LAYOUT] = "Distribución de botones",
     [UI_MENU_PAD_LAYOUT_DESC] = "Qué botón es A. Nintendo: el derecho, como en Switch. Xbox: el inferior, como está "
                                 "rotulado en un mando Xbox (cruz en un mando PlayStation). Automático elige Nintendo "
@@ -5162,6 +5493,8 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Automático",
+    [UI_MENU_PROMPTS_LIVE] = "En directo (el dispositivo en uso)",
     [UI_MENU_PROMPTS_MISSING] = "faltan archivos de iconos: vuelve a ejecutar el instalador",
     [UI_MENU_PROMPTS_FAILED] = "archivos de iconos dañados: vuelve a ejecutar el instalador",
     [UI_MENU_PROMPTS_RESTART] = "los iconos cambian tras reiniciar",
@@ -5214,6 +5547,17 @@ static const char *const text_es[UI_TEXT_COUNT] = {
     [UI_MENU_POINTER_IMAGE_DESC] = "Mientras el cursor no está capturado (menús del juego, este menú, tras Esc), la "
                                    "ventana muestra su propia punta de flecha dorada en lugar de la flecha del "
                                    "sistema, con un tamaño según la escala de la pantalla.",
+    [UI_GAME_EXIT] = "Salir al escritorio",
+    [UI_GAME_EXIT_CONFIRM] = "¿Salir al escritorio?\nSe perderá el progreso desde la última partida guardada.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "¿Salir al escritorio?",
+    [UI_GAME_EXIT_YES] = "Salir",
+    [UI_MENU_EXIT_BUTTONS] = "Salir al escritorio en los menús del juego",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Muestra «Salir al escritorio» en la pestaña Sistema del menú de pausa (encima de la vuelta "
+        "a la pantalla de título) y al final del menú de título, donde una Switch 2 sin el paquete "
+        "de mejora muestra Nintendo Switch 2 Edition. Pregunta primero y luego cierra el juego como "
+        "«Salir del juego»: se pierde el progreso desde la última partida guardada. Solo en la versión "
+        "1.4.3 del juego.",
+    [UI_GAME_EXIT_CLOSING] = "Cerrando el juego...",
     [UI_MENU_QUICKSAVE] = "Guardado y carga rápidos",
     [UI_MENU_QUICKSAVE_DESC] = "Una tecla guarda la partida al momento y otra carga ese guardado (las dos filas de "
                                "abajo: F6 y F7 de forma predeterminada, como en Half-Life), sin ningún menú en "
@@ -5246,6 +5590,8 @@ static const char *const text_es[UI_TEXT_COUNT] = {
                               "teclado camine en lugar de correr. La escala de caminar fija cuánto. El mando y el "
                               "ratón no se ven afectados.",
     [UI_MENU_WALK_KEY_TAKEN] = "también %s",
+    [UI_MENU_TOGGLE_ZL] = "Alternar ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Pulsa una vez la tecla o el botón del ratón asignado a ZL para mantenerlo pulsado y otra vez para soltarlo. El mando sigue igual.",
     [UI_MENU_WALK_SCALE] = "Escala de caminar",
     [UI_MENU_WALK_SCALE_DESC] = "La inclinación de los sticks del teclado mientras se mantiene la tecla de caminar. "
                                 "La mitad es caminar, la inclinación completa correr.",
@@ -5748,7 +6094,6 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "Audio",
     [UI_MENU_TAB_CONTROLS] = "Comandi",
     [UI_MENU_TAB_AMIIBO] = "Amiibo",
-    [UI_MENU_TAB_MENU] = "Menu",
     [UI_MENU_TAB_ADVANCED] = "Avanzate",
     [UI_MENU_CONTINUE] = "Continua",
     [UI_MENU_QUIT] = "Esci dal gioco",
@@ -5760,6 +6105,19 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "impostato da una variabile d'ambiente",
     [UI_MENU_SAVE_FAILED] = "impossibile salvare le impostazioni",
     [UI_MENU_VERSION] = "TotK Recomp %s, gioco %s",
+    [UI_MENU_UPDATES] = "Aggiornamenti",
+    [UI_MENU_UPDATE_DESC] = "Cerca una nuova versione di TotK Recomp e scegli un canale di aggiornamento.",
+    [UI_MENU_UPDATE_CHECK] = "Cerca aggiornamenti",
+    [UI_MENU_UPDATE_STABLE] = "Stabile",
+    [UI_MENU_UPDATE_PREVIEW] = "Anteprima",
+    [UI_MENU_UPDATE_CHECKING] = "Ricerca aggiornamenti...",
+    [UI_MENU_UPDATE_CURRENT] = "Hai la versione più recente.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Aggiornamento disponibile: %s",
+    [UI_MENU_UPDATE_FAILED] = "Aggiornamento non riuscito. Controlla la connessione e riprova.",
+    [UI_MENU_UPDATE_INSTALL] = "Aggiorna",
+    [UI_MENU_UPDATE_WARNING] = "Salva la partita prima di continuare. Il gioco si chiuderà al termine del download.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Download in corso...",
+    [UI_MENU_UPDATE_NOTES] = "Novità",
     [UI_MENU_FULLSCREEN] = "Schermo intero",
     [UI_MENU_FULLSCREEN_DESC] = "Il gioco riempie lo schermo; F11 lo attiva e disattiva.",
     [UI_MENU_WINDOW_SIZE] = "Dimensione finestra",
@@ -5895,7 +6253,18 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_GRASS_RANGE] = "Distanza dell'erba",
     [UI_MENU_GRASS_RANGE_DESC] = "Fin dove cresce l'erba intorno alla telecamera (nel gioco: 62,5 m). Più alta "
                                  "mantiene visibile l'erba dei prati più lontano invece di farla spuntare appena "
-                                 "davanti a te; più bassa ne disegna meno. Ha effetto al prossimo avvio.",
+                                 "davanti a te; più bassa ne disegna meno. Nella versione 1.4.3 del gioco sposta anche "
+                                 "il punto in cui compaiono i fili d'erba: arrivano la radice quadrata del valore più "
+                                 "lontano (il doppio a 400 %), e valori alti disegnano più erba lontana, che costa "
+                                 "tempo di CPU e GPU. Ha effetto al prossimo avvio.",
+    [UI_MENU_DRAW_DISTANCE] = "Distanza di disegno",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Fino a dove il gioco mantiene lo scenario statico (oggetti del terreno, alberi, rocce, rovine, grotte). "
+                                   "Più alto scala i raggi di visualizzazione e caricamento (1,20x, 1,35x, 1,50x) e allarga la "
+                                   "banda LOD centrale (50 -> 60, 70, 80 m). Raggio di visualizzazione max 1000 m; raggio "
+                                   "di caricamento almeno 20 m oltre e max 1050 m. Ha effetto al prossimo avvio.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Sottile (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Bilanciato (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Estesa (1,50x)",
     [UI_MENU_DLSS_PRESET] = "Modello DLSS",
     [UI_MENU_DLSS_PRESET_DESC] = "Quale modello DLSS viene usato. Automatico segue il consiglio di NVIDIA per ogni "
                                  "modalità: K per DLAA, Qualità e Bilanciata, M per Prestazioni, L per Ultra "
@@ -5950,6 +6319,10 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: non disponibile per questa GPU",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: mancano le librerie FSR di AMD",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: solo su Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: non disponibile per questa GPU",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: manca libxess.dll",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: solo su Windows",
     [UI_MENU_FPS_LIMIT] = "Limite fotogrammi",
     [UI_MENU_FPS_LIMIT_DESC] = "Il massimo di fotogrammi al secondo che il gioco disegna. Sopra 60 è sperimentale e "
                                "richiede «Velocità del gioco secondo l'orologio».",
@@ -5957,6 +6330,8 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
@@ -5995,6 +6370,8 @@ static const char *const text_it[UI_TEXT_COUNT] = {
                                   "resta inattiva finché la finestra non torna in primo piano. No: si mette in pausa "
                                   "quando la finestra perde il focus, come su Switch premendo Home; un caricamento "
                                   "interrotto così può bloccarsi per sempre.",
+    [UI_MENU_SAVE_PROFILE] = "Profilo di salvataggio", [UI_MENU_PLAYER] = "Giocatore %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Ogni giocatore ha i propri salvataggi, salvataggi rapidi e tempo di gioco. Il cambio di profilo riavvia il gioco.",
     [UI_MENU_PLAY_TIME] = "Tempo di gioco",
     [UI_MENU_PLAY_TIME_DESC] = "Tempo passato nel gioco in tutte le sessioni, contato mentre la finestra del gioco ha "
                                "il focus e il gioco disegna fotogrammi. Salvato in playtime.txt nella cartella del "
@@ -6079,6 +6456,10 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Valori più bassi rendono più forte la vibrazione debole.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Vibrazione dei grilletti (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Fa vibrare anche i grilletti di un controller Xbox.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Scorciatoia overlay prestazioni",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Predefinito (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Predefinito: premi entrambe le levette per cambiare l'overlay. No: entrambi i "
+                                     "clic passano normalmente al gioco. F10 resta disponibile.",
     [UI_MENU_PAD_LAYOUT] = "Disposizione dei pulsanti",
     [UI_MENU_PAD_LAYOUT_DESC] = "Quale pulsante è A. Nintendo: quello a destra, come su Switch. Xbox: quello in "
                                 "basso, come indicato su un controller Xbox (croce su un controller PlayStation). "
@@ -6104,6 +6485,8 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Automatico",
+    [UI_MENU_PROMPTS_LIVE] = "In tempo reale (il dispositivo in uso)",
     [UI_MENU_PROMPTS_MISSING] = "file delle icone mancanti: esegui di nuovo l'installazione",
     [UI_MENU_PROMPTS_FAILED] = "file delle icone danneggiati: esegui di nuovo l'installazione",
     [UI_MENU_PROMPTS_RESTART] = "le icone cambiano dopo il riavvio",
@@ -6157,6 +6540,16 @@ static const char *const text_it[UI_TEXT_COUNT] = {
     [UI_MENU_POINTER_IMAGE_DESC] = "Mentre il cursore non è catturato (menu del gioco, questo menu, dopo Esc), la "
                                    "finestra mostra una propria punta di freccia dorata invece della freccia di "
                                    "sistema, dimensionata secondo la scala dello schermo.",
+    [UI_GAME_EXIT] = "Esci al desktop",
+    [UI_GAME_EXIT_CONFIRM] = "Uscire al desktop?\nI progressi dall'ultimo salvataggio andranno persi.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Uscire al desktop?",
+    [UI_GAME_EXIT_YES] = "Esci",
+    [UI_MENU_EXIT_BUTTONS] = "Esci al desktop nei menu del gioco",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Mostra «Esci al desktop» nella scheda Sistema del menu di pausa (sopra il ritorno alla schermata "
+        "del titolo) e in fondo al menu del titolo, dove una Switch 2 senza il pacchetto di aggiornamento "
+        "mostra Nintendo Switch 2 Edition. Chiede prima, poi chiude il gioco come «Esci dal gioco»: "
+        "i progressi dall'ultimo salvataggio vanno persi. Solo versione 1.4.3 del gioco.",
+    [UI_GAME_EXIT_CLOSING] = "Chiusura del gioco...",
     [UI_MENU_QUICKSAVE] = "Salvataggio/caricamento rapido",
     [UI_MENU_QUICKSAVE_DESC] = "Un tasto salva subito la partita e un altro carica quel salvataggio (le due righe qui "
                                "sotto: F6 e F7 per impostazione predefinita, come in Half-Life), senza nessun menu "
@@ -6190,6 +6583,8 @@ static const char *const text_it[UI_TEXT_COUNT] = {
                               "tastiera cammina invece di correre. La scala di camminata stabilisce quanto. "
                               "Controller e mouse non sono coinvolti.",
     [UI_MENU_WALK_KEY_TAKEN] = "anche %s",
+    [UI_MENU_TOGGLE_ZL] = "Attiva/disattiva ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Premi il tasto della tastiera o del mouse assegnato a ZL per tenerlo premuto e premilo di nuovo per rilasciarlo. I comandi del controller restano invariati.",
     [UI_MENU_WALK_SCALE] = "Scala di camminata",
     [UI_MENU_WALK_SCALE_DESC] = "L'inclinazione delle levette della tastiera mentre il tasto camminata è premuto. "
                                 "Metà è camminare, l'inclinazione completa correre.",
@@ -6692,7 +7087,6 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "Geluid",
     [UI_MENU_TAB_CONTROLS] = "Besturing",
     [UI_MENU_TAB_AMIIBO] = "Amiibo",
-    [UI_MENU_TAB_MENU] = "Menu",
     [UI_MENU_TAB_ADVANCED] = "Geavanceerd",
     [UI_MENU_CONTINUE] = "Doorgaan",
     [UI_MENU_QUIT] = "Spel afsluiten",
@@ -6704,6 +7098,19 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "ingesteld door omgevingsvariabele",
     [UI_MENU_SAVE_FAILED] = "instellingen konden niet worden opgeslagen",
     [UI_MENU_VERSION] = "TotK Recomp %s, spel %s",
+    [UI_MENU_UPDATES] = "Updates",
+    [UI_MENU_UPDATE_DESC] = "Zoek naar een nieuwe versie van TotK Recomp en kies een updatekanaal.",
+    [UI_MENU_UPDATE_CHECK] = "Zoeken naar updates",
+    [UI_MENU_UPDATE_STABLE] = "Stabiel",
+    [UI_MENU_UPDATE_PREVIEW] = "Preview",
+    [UI_MENU_UPDATE_CHECKING] = "Zoeken naar updates...",
+    [UI_MENU_UPDATE_CURRENT] = "Je hebt de nieuwste versie.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Update beschikbaar: %s",
+    [UI_MENU_UPDATE_FAILED] = "Update mislukt. Controleer je verbinding en probeer het opnieuw.",
+    [UI_MENU_UPDATE_INSTALL] = "Bijwerken",
+    [UI_MENU_UPDATE_WARNING] = "Sla eerst je spel op. Het spel sluit zodra de download klaar is.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Downloaden...",
+    [UI_MENU_UPDATE_NOTES] = "Wat is er nieuw",
     [UI_MENU_FULLSCREEN] = "Volledig scherm",
     [UI_MENU_FULLSCREEN_DESC] = "Het spel vult het scherm; F11 schakelt het om.",
     [UI_MENU_WINDOW_SIZE] = "Venstergrootte",
@@ -6841,7 +7248,18 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_GRASS_RANGE] = "Grasbereik",
     [UI_MENU_GRASS_RANGE_DESC] = "Hoe ver rond de camera gras groeit (in het spel: 62,5 m). Hoger houdt het gras in "
                                  "weiden verder weg zichtbaar in plaats van het pas vlak voor je te laten opgroeien; "
-                                 "lager tekent er minder van. Werkt bij de volgende start.",
+                                 "lager tekent er minder van. In spelversie 1.4.3 schuift het ook de plek op waar "
+                                 "grassprieten verschijnen: ze reiken de wortel van de waarde verder (twee keer zo ver "
+                                 "bij 400 %), en hoge waarden tekenen meer ver gras, wat CPU- en GPU-tijd kost. Werkt "
+                                 "bij de volgende start.",
+    [UI_MENU_DRAW_DISTANCE] = "Tekenafstand",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Hoe ver het spel statische decor (terreinobjecten, bomen, rotsen, ruïnes, grotten) laadt. "
+                                   "Hoger schaalt de weergave- en laadradius (1,20x, 1,35x, 1,50x) en verbreeft de "
+                                   "middelste LOD-band (50 -> 60, 70, 80 m). Weergaveradius max 1000 m; laadradius "
+                                   "min. 20 m erbij en max 1050 m. Werkt bij de volgende start.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Subtiel (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Gebalanceerd (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Uitgebreid (1,50x)",
     [UI_MENU_DLSS_PRESET] = "DLSS-model",
     [UI_MENU_DLSS_PRESET_DESC] = "Welk DLSS-model draait. Automatisch volgt het advies van NVIDIA per modus: K voor "
                                  "DLAA, Kwaliteit en Gebalanceerd, M voor Prestaties, L voor Ultraprestaties. J: iets "
@@ -6895,6 +7313,10 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: niet beschikbaar voor deze GPU",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: de FSR-bibliotheken van AMD ontbreken",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: alleen op Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: niet beschikbaar voor deze GPU",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: libxess.dll ontbreekt",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: alleen op Windows",
     [UI_MENU_FPS_LIMIT] = "Beeldsnelheidslimiet",
     [UI_MENU_FPS_LIMIT_DESC] = "Het hoogste aantal beelden per seconde dat het spel tekent. Boven 60 is experimenteel "
                                "en vereist \"Spelsnelheid volgt de klok\".",
@@ -6902,6 +7324,8 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
@@ -6940,6 +7364,8 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
                                   "toetsenbord blijft stil tot het venster weer voorop staat. Uit: het pauzeert als "
                                   "zijn venster de focus verliest, zoals op de Switch bij het indrukken van Home; een "
                                   "zo onderbroken laadactie kan voorgoed vastlopen.",
+    [UI_MENU_SAVE_PROFILE] = "Opslagprofiel", [UI_MENU_PLAYER] = "Speler %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Elke speler heeft eigen opgeslagen spellen, snelle opslag en speeltijd. Bij het wisselen start het spel opnieuw.",
     [UI_MENU_PLAY_TIME] = "Speeltijd",
     [UI_MENU_PLAY_TIME_DESC] = "Tijd in het spel over alle sessies, geteld zolang het spelvenster de focus heeft en "
                                "het spel beelden tekent. Bewaard in playtime.txt in de profielmap, naast de "
@@ -7019,6 +7445,10 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Lagere waarden maken zwak trillen sterker.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Triggertrilling (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Laat ook de triggers van een Xbox-controller trillen.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Sneltoets prestatie-overlay",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Standaard (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Standaard: beide stick-klikken schakelen de overlay. Uit: beide klikken gaan "
+                                     "normaal naar het spel. F10 blijft beschikbaar.",
     [UI_MENU_PAD_LAYOUT] = "Knopindeling",
     [UI_MENU_PAD_LAYOUT_DESC] = "Welke knop A is. Nintendo: de rechter, zoals op een Switch. Xbox: de onderste, zoals "
                                 "gelabeld op een Xbox-controller (kruis op een PlayStation-controller). Automatisch "
@@ -7043,6 +7473,8 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Automatisch",
+    [UI_MENU_PROMPTS_LIVE] = "Live (het gebruikte apparaat)",
     [UI_MENU_PROMPTS_MISSING] = "symboolbestanden ontbreken: voer de installatie opnieuw uit",
     [UI_MENU_PROMPTS_FAILED] = "symboolbestanden beschadigd: voer de installatie opnieuw uit",
     [UI_MENU_PROMPTS_RESTART] = "symbolen veranderen na herstart",
@@ -7094,6 +7526,16 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
     [UI_MENU_POINTER_IMAGE_DESC] = "Zolang de cursor niet is vastgezet (de spelmenu's, dit menu, na Esc), toont het "
                                    "venster een eigen gouden pijlpunt in plaats van de systeempijl, op maat van de "
                                    "schaal van het scherm.",
+    [UI_GAME_EXIT] = "Naar bureaublad",
+    [UI_GAME_EXIT_CONFIRM] = "Afsluiten naar het bureaublad?\nVoortgang sinds de laatste keer opslaan gaat verloren.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Afsluiten naar het bureaublad?",
+    [UI_GAME_EXIT_YES] = "Afsluiten",
+    [UI_MENU_EXIT_BUTTONS] = "Naar bureaublad in de menu's van het spel",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Toont 'Naar bureaublad' op het tabblad Systeem van het pauzemenu (boven de terugkeer naar "
+        "het titelscherm) en onderaan het titelmenu, waar een Switch 2 zonder upgradepakket Nintendo "
+        "Switch 2 Edition toont. Vraagt het eerst en sluit het spel dan af zoals 'Spel afsluiten': "
+        "voortgang sinds de laatste opslag gaat verloren. Alleen spelversie 1.4.3.",
+    [UI_GAME_EXIT_CLOSING] = "Het spel wordt afgesloten...",
     [UI_MENU_QUICKSAVE] = "Snel opslaan en laden",
     [UI_MENU_QUICKSAVE_DESC] = "Eén toets slaat het spel meteen op en een andere laadt die opslag (de twee rijen "
                                "hieronder: standaard F6 en F7, zoals in Half-Life), zonder menu op het scherm. Alleen "
@@ -7125,6 +7567,8 @@ static const char *const text_nl[UI_TEXT_COUNT] = {
                               "zodat het toetsenbord loopt in plaats van rent. De loopschaal bepaalt hoeveel. "
                               "Controller en muis worden niet beïnvloed.",
     [UI_MENU_WALK_KEY_TAKEN] = "ook %s",
+    [UI_MENU_TOGGLE_ZL] = "ZL in- en uitschakelen",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Druk één keer op de toets of muisknop voor ZL om ZL vast te houden en nogmaals om los te laten. De controller blijft hetzelfde werken.",
     [UI_MENU_WALK_SCALE] = "Loopschaal",
     [UI_MENU_WALK_SCALE_DESC] = "De kanteling van de toetsenbordsticks zolang de looptoets wordt ingedrukt. De helft "
                                 "is lopen, volledig kantelen rennen.",
@@ -7618,7 +8062,6 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "サウンド",
     [UI_MENU_TAB_CONTROLS] = "操作",
     [UI_MENU_TAB_AMIIBO] = "amiibo",
-    [UI_MENU_TAB_MENU] = "メニュー",
     [UI_MENU_TAB_ADVANCED] = "詳細",
     [UI_MENU_CONTINUE] = "続ける",
     [UI_MENU_QUIT] = "ゲームを終了",
@@ -7630,6 +8073,19 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "環境変数で固定",
     [UI_MENU_SAVE_FAILED] = "設定を保存できませんでした",
     [UI_MENU_VERSION] = "TotK Recomp %s、ゲーム %s",
+    [UI_MENU_UPDATES] = "アップデート",
+    [UI_MENU_UPDATE_DESC] = "TotK Recomp の新しいバージョンを確認し、更新チャンネルを選択します。",
+    [UI_MENU_UPDATE_CHECK] = "更新を確認",
+    [UI_MENU_UPDATE_STABLE] = "安定版",
+    [UI_MENU_UPDATE_PREVIEW] = "プレビュー版",
+    [UI_MENU_UPDATE_CHECKING] = "更新を確認中...",
+    [UI_MENU_UPDATE_CURRENT] = "最新バージョンです。",
+    [UI_MENU_UPDATE_AVAILABLE] = "更新があります：%s",
+    [UI_MENU_UPDATE_FAILED] = "更新に失敗しました。接続を確認してもう一度お試しください。",
+    [UI_MENU_UPDATE_INSTALL] = "更新する",
+    [UI_MENU_UPDATE_WARNING] = "先にセーブしてください。ダウンロードが完了するとゲームが終了します。",
+    [UI_MENU_UPDATE_DOWNLOAD] = "ダウンロード中...",
+    [UI_MENU_UPDATE_NOTES] = "更新内容",
     [UI_MENU_FULLSCREEN] = "フルスクリーン",
     [UI_MENU_FULLSCREEN_DESC] = "ゲームで画面全体を使います。F11 で切り替えます。",
     [UI_MENU_WINDOW_SIZE] = "ウィンドウサイズ",
@@ -7735,7 +8191,13 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
                                   "で、影の解像度も一緒に上げてください。次回の起動時に反映されます。",
     [UI_MENU_GRASS_RANGE] = "草の描画範囲",
     [UI_MENU_GRASS_RANGE_DESC] = "カメラの周りのどこまで草が生えるかです (ゲームでは 62.5 m)。高くすると草原の草がより遠くまで残り、目の前で生えてく"
-                                 "ることがなくなります。低くすると描かれる草が減ります。次回の起動時に反映されます。",
+                                 "ることがなくなります。低くすると描かれる草が減ります。ゲームのバージョン 1.4.3 では、草の葉が現れる位置も遠ざけます: "
+                                 "葉が見える距離は設定値の平方根倍になり (400% で 2 倍)、高い値では遠くの草が多く描かれ、CPU と GPU の負荷が増えます。次回の起動時に反映されます。",
+    [UI_MENU_DRAW_DISTANCE] = "描画距離",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "ゲームが静的な風景 (地形オブジェクト、木、岩、遺跡、洞窟) をどこまで保持するかです。高くすると表示半径と読み込み半径をスケール (1.20x、1.35x、1.50x) し、中間 LOD バンドを拡張 (50 -> 60、70、80 m) します。表示半径は最大 1000 m。読み込み半径は表示半径より最低 20 m 必要で、最大 1050 m です。次回の起動時に反映されます。",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "控えめ (1.20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "バランス (1.35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "拡張 (1.50x)",
     [UI_MENU_DLSS_PRESET] = "DLSS モデル",
     [UI_MENU_DLSS_PRESET_DESC] = "どの DLSS モデルを使うかです。「自動」はモードごとの NVIDIA の推奨に従います: DLAA、クオリティ、バランスでは K、パフォーマンスでは "
                                  "M、ウルトラパフォーマンスでは L。J: 動くキャラクターの後ろの残像がやや少なく、ちらつきがやや多くなります。K: "
@@ -7782,12 +8244,18 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: この GPU では利用できません",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: AMD の FSR ライブラリがありません",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: Windows のみ",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: この GPU では利用できません",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: libxess.dll がありません",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: Windows のみ",
     [UI_MENU_FPS_LIMIT] = "フレームレート上限",
     [UI_MENU_FPS_LIMIT_DESC] = "ゲームが描く 1 秒あたりの最大フレーム数です。60 を超える設定は実験的で、「ゲーム速度を時計に合わせる」が必要です。",
     [UI_MENU_FPS_30] = "30 FPS",
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
@@ -7818,6 +8286,8 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_ASSUME_FOCUS] = "フォーカスがなくても動かす",
     [UI_MENU_ASSUME_FOCUS_DESC] = "オン (既定) では、別のウィンドウにいる間もゲームは動き続け、ウィンドウが前面に戻るまでキーボードは反応しません。オフでは、Switch で HOME "
                                   "ボタンを押したときのように、ウィンドウがフォーカスを失うと一時停止します。この方法で中断された読み込みは止まったままになることがあります。",
+    [UI_MENU_SAVE_PROFILE] = "セーブプロフィール", [UI_MENU_PLAYER] = "プレイヤー %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "セーブデータ、クイックセーブ、プレイ時間はプレイヤーごとに記録されます。切り替えるとゲームが再起動します。",
     [UI_MENU_PLAY_TIME] = "プレイ時間",
     [UI_MENU_PLAY_TIME_DESC] = "すべての起動を合計したゲーム内の時間です。ゲームウィンドウにフォーカスがあり、ゲームがフレームを描いている間だけ数えます。プロファイルフォルダーの "
                                "playtime.txt (セーブデータと同じ場所) に保存されます。",
@@ -7884,6 +8354,9 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "値を下げると弱い振動が強くなります。",
     [UI_MENU_RUMBLE_TRIGGERS] = "トリガーの振動 (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Xbox コントローラーのトリガーも振動させます。",
+    [UI_MENU_PERF_OVERLAY_PAD] = "パフォーマンスオーバーレイのショートカット",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "既定 (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "既定：両スティック押し込みでオーバーレイを切り替えます。オフ：両方ともゲームへそのまま渡します。F10 は引き続き使えます。",
     [UI_MENU_PAD_LAYOUT] = "ボタン配置",
     [UI_MENU_PAD_LAYOUT_DESC] = "どのボタンを A にするかです。Nintendo: Switch と同じく右のボタン。Xbox: Xbox コントローラーの表記どおり下のボタン "
                                 "(PlayStation コントローラーでは ×)。自動は、Nintendo 表記のコントローラーには Nintendo を、それ以外には Xbox "
@@ -7903,6 +8376,8 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "自動",
+    [UI_MENU_PROMPTS_LIVE] = "ライブ（使用中のデバイス）",
     [UI_MENU_PROMPTS_MISSING] = "ボタン表示のファイルがありません: セットアップを再実行してください",
     [UI_MENU_PROMPTS_FAILED] = "ボタン表示のファイルが壊れています: セットアップを再実行してください",
     [UI_MENU_PROMPTS_RESTART] = "表示は再起動後に変わります",
@@ -7943,6 +8418,15 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_POINTER_IMAGE] = "ゲームのポインター",
     [UI_MENU_POINTER_IMAGE_DESC] = "カーソルがキャプチャされていない間 (ゲームのメニュー、このメニュー、Esc の後)、ウィンドウにはシステムの矢印の代わりに独自の金色の矢"
                                    "じりが、画面の拡大率に合わせた大きさで表示されます。",
+    [UI_GAME_EXIT] = "デスクトップに戻る",
+    [UI_GAME_EXIT_CONFIRM] = "デスクトップに戻りますか？\n最後にセーブしてからの進行状況は失われます。",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "デスクトップに戻りますか？",
+    [UI_GAME_EXIT_YES] = "終了する",
+    [UI_MENU_EXIT_BUTTONS] = "ゲームのメニューからデスクトップに戻る",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "ポーズメニューのシステムタブ（タイトル画面に戻る項目の上）とタイトルメニューの一番下に「デスクトップに戻る」を表示します（アップグレードパック未購入の "
+        "Switch 2 で Nintendo Switch 2 Edition が表示される場所）。確認してから「ゲームを終了」と同じようにゲームを閉じます。最後のセーブ以降の進行状況は失われます。ゲームバージョン "
+        "1.4.3 のみ。",
+    [UI_GAME_EXIT_CLOSING] = "ゲームを終了しています…",
     [UI_MENU_QUICKSAVE] = "クイックセーブとロード",
     [UI_MENU_QUICKSAVE_DESC] = "1 つのキーでゲームをすぐにセーブし、もう 1 つのキーでそのセーブを読み込みます (下の 2 行: 既定では Half-Life と同じく F6 と "
                                "F7)。画面にメニューは出ません。キーボードとマウスのキーのみ、ゲーム 1.4.3 のみです。クイックセーブはゲーム自身にオートセーブを 1 "
@@ -7966,6 +8450,8 @@ static const char *const text_ja[UI_TEXT_COUNT] = {
     [UI_MENU_WALK_KEY] = "歩きキー",
     [UI_MENU_WALK_KEY_DESC] = "押している間、キーボードのスティック入力を途中までだけ傾け、走らずに歩くようにします。どれだけ傾けるかは歩きの度合いで決めます。コントローラーとマウスには影響しません。",
     [UI_MENU_WALK_KEY_TAKEN] = "%s にも割り当て",
+    [UI_MENU_TOGGLE_ZL] = "ZLの切り替え",
+    [UI_MENU_TOGGLE_ZL_DESC] = "ZLに割り当てたキーまたはマウスボタンを1回押すと押したままになり、もう1回押すと解除されます。コントローラーの操作は変わりません。",
     [UI_MENU_WALK_SCALE] = "歩きの度合い",
     [UI_MENU_WALK_SCALE_DESC] = "歩きキーを押している間のキーボードのスティックの傾きです。半分で歩き、いっぱいで走りです。",
     [UI_MENU_FREECAM] = "フリーカメラ",
@@ -8399,7 +8885,6 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_TAB_SOUND] = "사운드",
     [UI_MENU_TAB_CONTROLS] = "조작",
     [UI_MENU_TAB_AMIIBO] = "amiibo",
-    [UI_MENU_TAB_MENU] = "메뉴",
     [UI_MENU_TAB_ADVANCED] = "고급",
     [UI_MENU_CONTINUE] = "계속하기",
     [UI_MENU_QUIT] = "게임 종료",
@@ -8411,6 +8896,19 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_SET_BY_ENV] = "환경 변수로 고정됨",
     [UI_MENU_SAVE_FAILED] = "설정을 저장할 수 없습니다",
     [UI_MENU_VERSION] = "TotK Recomp %s, 게임 %s",
+    [UI_MENU_UPDATES] = "업데이트",
+    [UI_MENU_UPDATE_DESC] = "TotK Recomp의 새 버전을 확인하고 업데이트 채널을 선택합니다.",
+    [UI_MENU_UPDATE_CHECK] = "업데이트 확인",
+    [UI_MENU_UPDATE_STABLE] = "안정 버전",
+    [UI_MENU_UPDATE_PREVIEW] = "미리 보기",
+    [UI_MENU_UPDATE_CHECKING] = "업데이트 확인 중...",
+    [UI_MENU_UPDATE_CURRENT] = "최신 버전입니다.",
+    [UI_MENU_UPDATE_AVAILABLE] = "업데이트 가능: %s",
+    [UI_MENU_UPDATE_FAILED] = "업데이트 실패. 연결을 확인하고 다시 시도하세요.",
+    [UI_MENU_UPDATE_INSTALL] = "업데이트",
+    [UI_MENU_UPDATE_WARNING] = "먼저 게임을 저장하세요. 다운로드가 완료되면 게임이 종료됩니다.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "다운로드 중...",
+    [UI_MENU_UPDATE_NOTES] = "변경 사항",
     [UI_MENU_FULLSCREEN] = "전체 화면",
     [UI_MENU_FULLSCREEN_DESC] = "게임이 화면 전체를 사용합니다. F11로 전환합니다.",
     [UI_MENU_WINDOW_SIZE] = "창 크기",
@@ -8519,7 +9017,13 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
                                   "함께 올리세요. 다음 실행 시 적용됩니다.",
     [UI_MENU_GRASS_RANGE] = "풀 표시 거리",
     [UI_MENU_GRASS_RANGE_DESC] = "카메라 주변 어디까지 풀이 자라는지입니다(게임: 62.5 m). 높이면 초원의 풀이 바로 앞에서 자라나지 않고 더 멀리까지 보이며, 낮추면 풀을 덜 "
-                                 "그립니다. 다음 실행 시 적용됩니다.",
+                                 "그립니다. 게임 버전 1.4.3에서는 풀잎이 갑자기 나타나는 지점도 멀어집니다: 풀잎은 설정값의 제곱근 배만큼 멀리 보이며(400%에서 2배), "
+                                 "값이 높으면 먼 풀을 더 많이 그려 CPU와 GPU 시간이 더 듭니다. 다음 실행 시 적용됩니다.",
+    [UI_MENU_DRAW_DISTANCE] = "그리기 거리",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "게임이 정적 배경(지형 오브젝트, 나무, 바위, 유적, 동굴)을 어디까지 유지하는지입니다. 높이면 표시/로드 반경을 스케일(1.20x, 1.35x, 1.50x)하고 중간 LOD 대역을 확장(50 -> 60, 70, 80 m)합니다. 표시 반경 최대 1000 m; 로드 반경은 표시 반경보다 최소 20 m 더, 최대 1050 m. 다음 실행 시 적용됩니다.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "은은함 (1.20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "균형 (1.35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "확장 (1.50x)",
     [UI_MENU_DLSS_PRESET] = "DLSS 모델",
     [UI_MENU_DLSS_PRESET_DESC] = "어느 DLSS 모델을 실행할지입니다. '자동'은 모드별 NVIDIA 권장을 따릅니다: DLAA, 품질, 균형은 K, 성능은 M, 울트라 성능은 L. "
                                  "J: 움직이는 캐릭터 뒤의 잔상이 약간 적고 깜박임이 조금 많습니다. K: 모든 모드에서 가장 선명한 모델입니다. 즉시 적용됩니다.",
@@ -8565,12 +9069,18 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: 이 GPU에서는 제공되지 않음",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: AMD FSR 라이브러리가 없음",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: Windows 전용",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: 이 GPU에서는 제공되지 않음",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: libxess.dll이 없음",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: Windows 전용",
     [UI_MENU_FPS_LIMIT] = "프레임 속도 제한",
     [UI_MENU_FPS_LIMIT_DESC] = "게임이 초당 그리는 최대 프레임 수입니다. 60을 넘는 설정은 실험적이며 '게임 속도를 시계에 맞추기'가 필요합니다.",
     [UI_MENU_FPS_30] = "30 FPS",
     [UI_MENU_FPS_40] = "40 FPS",
     [UI_MENU_FPS_45] = "45 FPS",
     [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
     [UI_MENU_FPS_90] = "90 FPS",
     [UI_MENU_FPS_120] = "120 FPS",
     [UI_MENU_FPS_144] = "144 FPS",
@@ -8602,6 +9112,8 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_ASSUME_FOCUS] = "포커스 없이도 실행",
     [UI_MENU_ASSUME_FOCUS_DESC] = "켜면(기본값) 다른 창에 있는 동안에도 게임이 계속 실행되며, 창이 다시 앞으로 올 때까지 키보드는 반응하지 않습니다. 끄면 Switch에서 "
                                   "HOME 버튼을 누른 것처럼 창이 포커스를 잃을 때 일시 정지합니다. 이렇게 중단된 로딩은 멈춘 채로 남을 수 있습니다.",
+    [UI_MENU_SAVE_PROFILE] = "저장 프로필", [UI_MENU_PLAYER] = "플레이어 %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "플레이어마다 저장 데이터, 빠른 저장, 플레이 시간이 따로 기록됩니다. 전환하면 게임이 다시 시작됩니다.",
     [UI_MENU_PLAY_TIME] = "플레이 시간",
     [UI_MENU_PLAY_TIME_DESC] = "모든 실행에 걸친 게임 시간으로, 게임 창에 포커스가 있고 게임이 프레임을 그리는 동안 셉니다. 프로필 폴더의 저장 데이터 옆 playtime.txt에 "
                                "보관됩니다.",
@@ -8667,6 +9179,9 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "값을 낮추면 약한 진동이 강해집니다.",
     [UI_MENU_RUMBLE_TRIGGERS] = "트리거 진동 (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Xbox 컨트롤러의 트리거도 진동시킵니다.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "성능 오버레이 단축키",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "기본값 (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "기본값: 양쪽 스틱을 눌러 오버레이를 전환합니다. 끄기: 두 클릭 모두 게임에 그대로 전달합니다. F10은 계속 사용할 수 있습니다.",
     [UI_MENU_PAD_LAYOUT] = "버튼 배치",
     [UI_MENU_PAD_LAYOUT_DESC] = "어느 버튼을 A로 할지입니다. Nintendo: Switch처럼 오른쪽 버튼. Xbox: Xbox 컨트롤러 표기대로 아래 버튼(PlayStation "
                                 "컨트롤러에서는 ×). 자동은 Nintendo 표기 컨트롤러에는 Nintendo를, 그 외에는 Xbox를 고릅니다. 게임의 버튼 표시에 어느 컨트롤러를 "
@@ -8686,6 +9201,8 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation",
     [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "자동",
+    [UI_MENU_PROMPTS_LIVE] = "실시간 (사용 중인 기기)",
     [UI_MENU_PROMPTS_MISSING] = "버튼 표시 파일이 없습니다: 설치를 다시 실행하세요",
     [UI_MENU_PROMPTS_FAILED] = "버튼 표시 파일이 손상되었습니다: 설치를 다시 실행하세요",
     [UI_MENU_PROMPTS_RESTART] = "표시는 재시작 후 바뀝니다",
@@ -8725,6 +9242,17 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
                                     "기록을 여는 Y와 ZL) 대신입니다. 대화 선택지에서는 포인터가 그대로이며 왼쪽 클릭으로 고릅니다(게임 1.4.3).",
     [UI_MENU_POINTER_IMAGE] = "게임 포인터",
     [UI_MENU_POINTER_IMAGE_DESC] = "커서가 잡혀 있지 않은 동안(게임 메뉴, 이 메뉴, Esc 이후) 창에 시스템 화살표 대신 화면 배율에 맞춘 자체 금색 화살촉이 표시됩니다.",
+    [UI_GAME_EXIT] = "데스크톱으로 나가기",
+    [UI_GAME_EXIT_CONFIRM] = "데스크톱으로 나가시겠습니까?\n마지막 저장 이후의 진행 상황은 사라집니다.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "데스크톱으로 나가시겠습니까?",
+    [UI_GAME_EXIT_YES] = "나가기",
+    [UI_MENU_EXIT_BUTTONS] = "게임 메뉴에서 데스크톱으로 나가기",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "일시 정지 메뉴의 시스템 탭(타이틀 화면으로 돌아가기 위)과 타이틀 "
+        "메뉴 맨 아래에 '데스크톱으로 나가기'를 표시합니다(업그레이드 팩이 "
+        "없는 Switch 2에서 Nintendo Switch 2 Edition이 표시되는 자리). 먼저 확인한 "
+        "뒤 '게임 종료'처럼 게임을 닫습니다. 마지막 저장 이후의 진행 상황은 "
+        "사라집니다. 게임 버전 1.4.3 전용.",
+    [UI_GAME_EXIT_CLOSING] = "게임을 종료하는 중…",
     [UI_MENU_QUICKSAVE] = "빠른 저장 및 불러오기",
     [UI_MENU_QUICKSAVE_DESC] = "키 하나로 즉시 게임을 저장하고, 다른 키로 그 저장을 불러옵니다(아래 두 줄: 기본값은 Half-Life처럼 F6, F7). 화면에 메뉴가 뜨지 "
                                "않습니다. 키보드와 마우스 키 전용이며 게임 1.4.3 전용입니다. 빠른 저장은 게임에 자체 자동 저장 하나를 요청하므로 가장 오래된 자동 저장을 "
@@ -8747,6 +9275,8 @@ static const char *const text_ko[UI_TEXT_COUNT] = {
     [UI_MENU_WALK_KEY] = "걷기 키",
     [UI_MENU_WALK_KEY_DESC] = "누르고 있는 동안 키보드 스틱 입력을 일부만 기울여 뛰지 않고 걷게 합니다. 얼마나 기울일지는 걷기 정도로 정합니다. 컨트롤러와 마우스에는 영향이 없습니다.",
     [UI_MENU_WALK_KEY_TAKEN] = "%s에도 지정됨",
+    [UI_MENU_TOGGLE_ZL] = "ZL 전환",
+    [UI_MENU_TOGGLE_ZL_DESC] = "ZL에 지정한 키나 마우스 버튼을 한 번 누르면 누른 상태가 유지되고 다시 누르면 해제됩니다. 게임패드 조작은 바뀌지 않습니다.",
     [UI_MENU_WALK_SCALE] = "걷기 정도",
     [UI_MENU_WALK_SCALE_DESC] = "걷기 키를 누르고 있는 동안 키보드 스틱의 기울기입니다. 절반이면 걷기, 끝까지면 달리기입니다.",
     [UI_MENU_FREECAM] = "자유 카메라",
@@ -9177,12 +9707,25 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
 
     [UI_MENU_TITLE] = "Cài đặt",
     [UI_MENU_TAB_SCREEN] = "Màn hình", [UI_MENU_TAB_GAME] = "Trò chơi", [UI_MENU_TAB_MODS] = "Mod", [UI_MENU_TAB_SOUND] = "Âm thanh",
-    [UI_MENU_TAB_CONTROLS] = "Điều khiển", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_MENU] = "Menu", [UI_MENU_TAB_ADVANCED] = "Nâng cao",
+    [UI_MENU_TAB_CONTROLS] = "Điều khiển", [UI_MENU_TAB_AMIIBO] = "Amiibo", [UI_MENU_TAB_ADVANCED] = "Nâng cao",
     [UI_MENU_CONTINUE] = "Tiếp tục", [UI_MENU_QUIT] = "Thoát game",
     [UI_MENU_ON] = "Bật", [UI_MENU_OFF] = "Tắt", [UI_MENU_AUTO] = "Tự động", [UI_MENU_DEFAULT_MARK] = "mặc định",
     [UI_MENU_AFTER_RESTART] = "sau khi khởi động lại", [UI_MENU_SET_BY_ENV] = "đặt bởi biến môi trường",
     [UI_MENU_SAVE_FAILED] = "không lưu được cài đặt",
     [UI_MENU_VERSION] = "TotK Recomp %s, game %s",
+    [UI_MENU_UPDATES] = "Cập nhật",
+    [UI_MENU_UPDATE_DESC] = "Kiểm tra phiên bản mới của TotK Recomp và chọn kênh cập nhật.",
+    [UI_MENU_UPDATE_CHECK] = "Kiểm tra cập nhật",
+    [UI_MENU_UPDATE_STABLE] = "Ổn định",
+    [UI_MENU_UPDATE_PREVIEW] = "Xem trước",
+    [UI_MENU_UPDATE_CHECKING] = "Đang kiểm tra cập nhật...",
+    [UI_MENU_UPDATE_CURRENT] = "Bạn đang dùng phiên bản mới nhất.",
+    [UI_MENU_UPDATE_AVAILABLE] = "Có bản cập nhật: %s",
+    [UI_MENU_UPDATE_FAILED] = "Cập nhật thất bại. Kiểm tra kết nối và thử lại.",
+    [UI_MENU_UPDATE_INSTALL] = "Cập nhật",
+    [UI_MENU_UPDATE_WARNING] = "Hãy lưu trò chơi trước. Trò chơi sẽ đóng khi tải xuống xong.",
+    [UI_MENU_UPDATE_DOWNLOAD] = "Đang tải xuống...",
+    [UI_MENU_UPDATE_NOTES] = "Có gì mới",
 
     [UI_MENU_FULLSCREEN] = "Toàn màn hình", [UI_MENU_FULLSCREEN_DESC] = "Game chiếm toàn màn hình; F11 để bật hoặc tắt.",
     [UI_MENU_WINDOW_SIZE] = "Kích thước cửa sổ", [UI_MENU_WINDOW_SIZE_DESC] = "Kích thước cửa sổ game khi không ở toàn màn hình.",
@@ -9287,9 +9830,16 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
                                   "bóng trải trên vùng đất rộng hơn: hãy tăng Độ phân giải bóng cùng lúc. Có hiệu lực từ "
                                   "lần khởi động kế tiếp.",
     [UI_MENU_GRASS_RANGE] = "Tầm cỏ",
-    [UI_MENU_GRASS_RANGE_DESC] = "Cỏ mọc xa đến đâu quanh camera (của game: 62,5 m). Cao hơn thì cỏ ở đồng cỏ xa vẫn còn thay "
-                                 "vì chỉ mọc ngay trước mặt bạn; thấp hơn thì vẽ ít cỏ hơn. Có hiệu lực từ lần khởi động kế "
-                                 "tiếp.",
+    [UI_MENU_GRASS_RANGE_DESC] = "Cỏ mọc xa đến đâu quanh camera (của game: 62,5 m). Cao hơn thì cỏ ở đồng cỏ xa vẫn "
+                                 "còn thay vì chỉ mọc ngay trước mặt bạn; thấp hơn thì vẽ ít cỏ hơn. Ở phiên bản game "
+                                 "1.4.3, nó còn đẩy xa chỗ các ngọn cỏ hiện ra: ngọn cỏ vươn xa gấp căn bậc hai của "
+                                 "giá trị (gấp đôi ở 400 %), và giá trị cao vẽ nhiều cỏ ở xa hơn, tốn thêm thời gian "
+                                 "CPU và GPU. Có hiệu lực từ lần khởi động kế tiếp.",
+    [UI_MENU_DRAW_DISTANCE] = "Khoảng cách vẽ",
+    [UI_MENU_DRAW_DISTANCE_DESC] = "Game giữ cảnh vật tĩnh (đối tượng địa hình, cây, đá, tàn tích, hang động) đến đâu. Cao hơn thì tỷ lệ bán kính hiển thị và tải (1,20x, 1,35x, 1,50x) và mở rộng dải LOD giữa (50 -> 60, 70, 80 m). Bán kính hiển thị tối đa 1000 m; bán kính tải ít nhất 20 m hơn hiển thị và tối đa 1050 m. Có hiệu lực từ lần khởi động kế tiếp.",
+    [UI_MENU_DRAW_DISTANCE_SUBTLE] = "Nhẹ (1,20x)",
+    [UI_MENU_DRAW_DISTANCE_BALANCED] = "Cân bằng (1,35x)",
+    [UI_MENU_DRAW_DISTANCE_EXTENDED] = "Mở rộng (1,50x)",
     [UI_MENU_DLSS_PRESET] = "DLSS model",
     [UI_MENU_DLSS_PRESET_DESC] = "Model DLSS nào được chạy. Tự động theo khuyến nghị của NVIDIA cho từng chế độ: K cho DLAA, "
                                  "Chất lượng và Cân bằng, M cho Hiệu năng, L cho Siêu hiệu năng. J: bớt bóng mờ phía sau "
@@ -9334,12 +9884,19 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_GPU] = "FSR 4: không hỗ trợ GPU này",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_DLL] = "FSR 4: thiếu thư viện FSR của AMD",
     [UI_MENU_SCENE_UPSCALER_NO_FSR4_OS] = "FSR 4: chỉ trên Windows",
+    [UI_MENU_SCENE_UPSCALER_XESS] = "Intel XeSS",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_GPU] = "XeSS: không hỗ trợ GPU này",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_DLL] = "XeSS: thiếu libxess.dll",
+    [UI_MENU_SCENE_UPSCALER_NO_XESS_OS] = "XeSS: chỉ trên Windows",
 
     [UI_MENU_FPS_LIMIT] = "Giới hạn tốc độ khung hình",
     [UI_MENU_FPS_LIMIT_DESC] = "Số khung hình tối đa mỗi giây game vẽ. Trên 60 là thử nghiệm và cần bật Tốc độ game theo "
                                "đồng hồ.",
     [UI_MENU_FPS_30] = "30 FPS", [UI_MENU_FPS_40] = "40 FPS", [UI_MENU_FPS_45] = "45 FPS",
-    [UI_MENU_FPS_60] = "60 FPS", [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
+    [UI_MENU_FPS_60] = "60 FPS",
+    [UI_MENU_FPS_72] = "72 FPS",
+    [UI_MENU_FPS_80] = "80 FPS",
+    [UI_MENU_FPS_90] = "90 FPS", [UI_MENU_FPS_120] = "120 FPS", [UI_MENU_FPS_144] = "144 FPS",
     [UI_MENU_FPS_DISPLAY] = "Theo màn hình", [UI_MENU_FPS_DISPLAY_HZ] = "Theo màn hình (%.0f Hz)",
     [UI_MENU_FRAME_QUEUE] = "Hàng đợi khung hình",
     [UI_MENU_FRAME_QUEUE_DESC] = "Game bắt đầu một khung hình trong lúc khung trước đang chờ đến lượt lên màn hình: ít rớt "
@@ -9366,6 +9923,8 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
                                   "sổ game lên trước lại. Tắt: game tạm dừng khi cửa sổ mất focus, như trên Switch khi nhấn "
                                   "Home; lần tải bị ngắt theo cách đó có thể dừng hẳn.",
 
+    [UI_MENU_SAVE_PROFILE] = "Hồ sơ lưu game", [UI_MENU_PLAYER] = "Người chơi %d",
+    [UI_MENU_SAVE_PROFILE_DESC] = "Mỗi người chơi có bản lưu, bản lưu nhanh và thời gian chơi riêng. Đổi hồ sơ sẽ khởi động lại trò chơi.",
     [UI_MENU_PLAY_TIME] = "Thời gian chơi",
     [UI_MENU_PLAY_TIME_DESC] = "Thời gian trong game qua mọi lần chạy, chỉ tính khi cửa sổ game có focus và game đang vẽ "
                                "khung hình. Lưu trong playtime.txt ở thư mục hồ sơ, cạnh các tệp save.",
@@ -9434,6 +9993,10 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
     [UI_MENU_RUMBLE_CURVE_DESC] = "Giá trị thấp hơn làm rung yếu mạnh lên.",
     [UI_MENU_RUMBLE_TRIGGERS] = "Rung cò (Xbox)",
     [UI_MENU_RUMBLE_TRIGGERS_DESC] = "Rung cả các cò của tay cầm Xbox.",
+    [UI_MENU_PERF_OVERLAY_PAD] = "Phím tắt lớp phủ hiệu năng",
+    [UI_MENU_PERF_OVERLAY_PAD_DEFAULT] = "Mặc định (L3 + R3)",
+    [UI_MENU_PERF_OVERLAY_PAD_DESC] = "Mặc định: nhấn cả hai cần analog để chuyển lớp phủ. Tắt: truyền cả hai thao tác "
+                                     "nhấn vào game bình thường. F10 vẫn chuyển lớp phủ.",
     [UI_MENU_PAD_LAYOUT] = "Bố cục nút",
     [UI_MENU_PAD_LAYOUT_DESC] = "Nút nào là A. Nintendo: nút bên phải, như trên Switch. Xbox: nút phía dưới, như ghi trên tay "
                                 "cầm Xbox (dấu X trên tay cầm PlayStation). Tự động chọn Nintendo cho tay cầm có nhãn "
@@ -9453,6 +10016,7 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
                              "tượng cũ trên màn hình.",
     [UI_MENU_PROMPTS_NINTENDO] = "Nintendo", [UI_MENU_PROMPTS_XBOX] = "Xbox",
     [UI_MENU_PROMPTS_PLAYSTATION] = "PlayStation", [UI_MENU_PROMPTS_PC] = "PC",
+    [UI_MENU_PROMPTS_AUTO] = "Tự động", [UI_MENU_PROMPTS_LIVE] = "Trực tiếp (thiết bị đang dùng)",
     [UI_MENU_PROMPTS_MISSING] = "thiếu tệp biểu tượng: hãy chạy lại trình cài đặt",
     [UI_MENU_PROMPTS_FAILED] = "tệp biểu tượng bị hỏng: hãy chạy lại trình cài đặt",
     [UI_MENU_PROMPTS_RESTART] = "biểu tượng đổi sau khi khởi động lại",
@@ -9486,6 +10050,16 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
     [UI_MENU_DIALOGUE_CLICK_DESC] = "Khi hộp hội thoại đang mở, nhấp trái nhấn B (tiếp tục văn bản và bỏ qua cuộn chữ) và nhấp phải nhấn A, thay cho các nút chúng được gán (mặc định là Y, mở nhật ký hội thoại, và ZL). Lựa chọn hội thoại giữ con trỏ: nhấp trái để chọn (game 1.4.3).",
     [UI_MENU_POINTER_IMAGE] = "Con trỏ game",
     [UI_MENU_POINTER_IMAGE_DESC] = "Khi con trỏ không bị bắt (menu của game, menu này, sau khi nhấn Esc), cửa sổ hiện một mũi tên vàng riêng thay cho mũi tên hệ thống, cỡ theo tỷ lệ màn hình.",
+    [UI_GAME_EXIT] = "Thoát ra màn hình nền",
+    [UI_GAME_EXIT_CONFIRM] = "Thoát ra màn hình nền?\nTiến trình từ lần lưu cuối sẽ bị mất.",
+    [UI_GAME_EXIT_CONFIRM_TITLE] = "Thoát ra màn hình nền?",
+    [UI_GAME_EXIT_YES] = "Thoát",
+    [UI_MENU_EXIT_BUTTONS] = "Thoát ra màn hình nền trong menu của game",
+    [UI_MENU_EXIT_BUTTONS_DESC] = "Hiện mục Thoát ra màn hình nền trong thẻ Hệ thống của menu tạm dừng (trên "
+        "mục về màn hình tiêu đề) và ở cuối menu tiêu đề, nơi Switch 2 chưa có "
+        "gói nâng cấp hiện Nintendo Switch 2 Edition. Hỏi trước, rồi đóng game như "
+        "Thoát game: tiến trình từ lần lưu cuối bị mất. Chỉ phiên bản game 1.4.3.",
+    [UI_GAME_EXIT_CLOSING] = "Đang đóng game...",
     [UI_MENU_QUICKSAVE] = "Lưu nhanh và tải nhanh",
     [UI_MENU_QUICKSAVE_DESC] = "Một phím lưu game ngay và một phím khác tải bản lưu đó (hai dòng bên dưới: mặc định F6 và F7, như Half-Life), không hiện menu trên màn hình. Chỉ phím bàn phím và nút chuột, chỉ game 1.4.3. Lưu nhanh nhờ game tạo một bản lưu tự động của chính nó, nên nó thay bản lưu tự động cũ nhất (bản lưu thủ công vẫn giữ), giữ một bản sao làm bản lưu nhanh (thư mục quicksave của hồ sơ) và hiện \"Đã lưu game\" ở đầu hình. Tải nhanh giữ hình ở dòng \"Đang tải bản lưu nhanh\" trong lúc nó đi qua danh sách tải của game khuất tầm nhìn, rồi game tải bản lưu nhanh (khoảng 5 giây). Ở chỗ game không tự tạo bản lưu tự động (cảnh cắt, hội thoại), sẽ không lưu gì và dòng chữ cho biết điều đó.",
     [UI_MENU_QUICKSAVE_KEY] = "Phím lưu nhanh",
@@ -9503,6 +10077,8 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
     [UI_MENU_WALK_KEY_DESC] = "Giữ nó để nghiêng các cần của bàn phím một phần, để bàn phím đi bộ thay vì chạy. Tỷ lệ đi bộ "
                               "đặt độ nghiêng. Tay cầm và chuột không bị ảnh hưởng.",
     [UI_MENU_WALK_KEY_TAKEN] = "cũng là %s",
+    [UI_MENU_TOGGLE_ZL] = "Bật/tắt ZL",
+    [UI_MENU_TOGGLE_ZL_DESC] = "Nhấn phím hoặc nút chuột được gán cho ZL một lần để giữ, nhấn lần nữa để nhả. Cách dùng tay cầm không đổi.",
     [UI_MENU_WALK_SCALE] = "Tỷ lệ đi bộ",
     [UI_MENU_WALK_SCALE_DESC] = "Độ nghiêng của các cần bàn phím khi giữ phím đi bộ. Một nửa là đi bộ, nghiêng hết là chạy.",
     [UI_MENU_FREECAM] = "Camera tự do",
@@ -9828,15 +10404,48 @@ static const char *const text_vi[UI_TEXT_COUNT] = {
     [UI_LW_THOUSANDS] = ".",
 };
 
-#define SWKBD_ONLY(name, ...) static const char *const name[UI_TEXT_COUNT] = {SWKBD(__VA_ARGS__)}
-SWKBD_ONLY(text_pt, "Inserir texto", "Introduz um nome", "Cavalo", "OK", "Cancelar", "Comando: A = OK, B = Cancelar");
-SWKBD_ONLY(text_zh_hant, "文字輸入", "請輸入名字", "馬兒", "確定", "取消", "手把：A 確定，B 取消");
+// The rows with the software keyboard's texts and the game's own menus' (exit_buttons.c) only
+#define SWKBD_ONLY(name, exit, confirm, confirm_title, yes, closing, ...) \
+    static const char *const name[UI_TEXT_COUNT] = {SWKBD(__VA_ARGS__), [UI_GAME_EXIT] = exit, \
+                                                    [UI_GAME_EXIT_CONFIRM] = confirm, \
+                                                    [UI_GAME_EXIT_CONFIRM_TITLE] = confirm_title, \
+                                                    [UI_GAME_EXIT_YES] = yes, [UI_GAME_EXIT_CLOSING] = closing}
+SWKBD_ONLY(text_pt, "Sair para o ambiente de trabalho",
+           "Sair para o ambiente de trabalho?\nO progresso desde a última gravação será perdido.",
+           "Sair para o ambiente de trabalho?", "Sair", "A fechar o jogo...",
+           "Inserir texto",
+           "Introduz um nome", "Cavalo", "OK", "Cancelar", "Comando: A = OK, B = Cancelar");
+SWKBD_ONLY(text_zh_hant, "退出至桌面", "要退出至桌面嗎？\n上次存檔之後的進度將會遺失。", "要退出至桌面嗎？", "退出",
+           "正在關閉遊戲…",
+           "文字輸入", "請輸入名字", "馬兒", "確定", "取消", "手把：A 確定，B 取消");
 
 static const Row rows[] = {
     {"en", text_en}, {"ja", text_ja}, {"fr", text_fr}, {"de", text_de}, {"it", text_it}, {"es", text_es},
     {"nl", text_nl}, {"pt", text_pt}, {"ru", text_ru}, {"zh-Hans", text_zh_hans}, {"zh-Hant", text_zh_hant},
     {"ko", text_ko}, {"pt-BR", text_pt_br}, {"vi", text_vi},
 };
+
+// The region precedes extensions/private use; an optional script is not a region.
+static int locale_region(const char *tag, const char *language, char region[4]) {
+    size_t n = strcspn(tag, "-_.@");
+    if (n != 2 || tolower((unsigned char)tag[0]) != language[0] ||
+        tolower((unsigned char)tag[1]) != language[1]) return 0;
+    region[0] = 0;
+    for (const char *p = tag + n; *p && *p != '.' && *p != '@';) {
+        p += strspn(p, "-_");
+        size_t k = strcspn(p, "-_.@");
+        if (k == 1) break;
+        if ((k == 2 && isalpha((unsigned char)p[0]) && isalpha((unsigned char)p[1])) ||
+            (k == 3 && isdigit((unsigned char)p[0]) && isdigit((unsigned char)p[1]) &&
+             isdigit((unsigned char)p[2]))) {
+            for (size_t i = 0; i < k; i++) region[i] = (char)tolower((unsigned char)p[i]);
+            region[k] = 0;
+            break;
+        }
+        p += k;
+    }
+    return 1;
+}
 
 const char *ui_text_lang(const char *code) {
     static const struct { const char *code, *lang; } map[] = {
@@ -9845,6 +10454,8 @@ const char *ui_text_lang(const char *code) {
     };
     for (size_t i = 0; i < sizeof map / sizeof *map; i++)
         if (!strcmp(code, map[i].code)) return map[i].lang;
+    char region[4];
+    if (locale_region(code, "pt", region)) return !strcmp(region, "br") ? "pt-BR" : "pt";
     return code;
 }
 

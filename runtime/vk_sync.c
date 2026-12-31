@@ -22,7 +22,7 @@
 
 #define WEAK __attribute__((weak))
 
-typedef struct { uint64_t fence; void (*fn)(void *); void *arg; } Pending;
+typedef struct { uint64_t fence; void (*fn)(void *); void *arg; int late; } Pending;   // late: vk_completion_add_free
 typedef struct { VkCommandBuffer cb; uint64_t fence; } CmdSlot;   // reusable once the timeline reached fence
 
 static PlatMutex start_lock = PLAT_MUTEX_INIT;
@@ -67,6 +67,7 @@ static int qhead, qn, qcap;
 // part's interval to the busy time, counting overlap with the previous part once. Off (one log line) when the queue
 // family has no timestamp bits or the period is 0. Upload batches (vk_memory.c) are not timed.
 #define TS_PAIRS 1024
+_Static_assert(TS_PAIRS <= UINT16_MAX, "query indices must fit in RecSubmitTimes");
 static VkQueryPool ts_pool;
 static int ts_state;                       // 0 not set up, 1 on, -1 off
 static double ts_period;                   // ns per tick
@@ -79,7 +80,7 @@ static volatile int64_t ts_busy_ns, ts_parts, ts_missed;
 // GPU idle (with calibrated timestamps): the gap before each timed part, split by whether the part was submitted after
 // the previous one had ended (the GPU waited for the CPU: starved) or before (it waited for untimed work or a wait).
 static uint64_t ts_sub_ns[TS_PAIRS];       // CPU time the part was handed to vkQueueSubmit2
-static int ts_unsent[4], ts_n_unsent;      // pairs closed and not yet submitted (sub_lock)
+static RecSubmitTimes ts_unsent;           // pairs closed and not yet handed to the queue or recorder (sub_lock)
 static uint64_t ts_last_end_ns;            // completion thread: ts_last_end on the CPU clock
 static volatile int64_t ts_idle_ns, ts_starved_ns, ts_gaps, ts_max_gap_ns, ts_queued_ns;
 static int64_t cal_tick, cal_ns, cal_at;   // completion thread: a calibrated (GPU tick, CPU ns) pair and when it was taken
@@ -87,7 +88,7 @@ static PFN_vkGetCalibratedTimestampsKHR cal_fn;
 
 // On the first submission that wants timing (perf_gpu_timing: TOTK_TRACE=perf or the full performance overlay).
 static void ts_setup(VkCtx *c) {
-    ts_state = -1;
+    __atomic_store_n(&ts_state, -1, __ATOMIC_RELEASE);
     uint32_t nq = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(c->phys, &nq, NULL);
     VkQueueFamilyProperties *qp = calloc(nq ? nq : 1, sizeof *qp);
@@ -109,10 +110,10 @@ static void ts_setup(VkCtx *c) {
     }
     ts_period = period;
     ts_mask = bits >= 64 ? ~0ull : (1ull << bits) - 1;
-    ts_state = 1;
+    __atomic_store_n(&ts_state, 1, __ATOMIC_RELEASE);
 }
 
-typedef struct { uint32_t pair; } TsRead;
+// ts_read_cb passes the pair index directly in arg to avoid a heap allocation per timestamp submission.
 
 // Completion thread: refresh the GPU tick / CPU clock pair every 250 ms; 0 when there is no calibration. The host
 // domain is the clock plat_now_ns reads (QPC on Windows, CLOCK_MONOTONIC elsewhere), plat_counter_hz ticks a second.
@@ -150,31 +151,42 @@ static void max64(volatile int64_t *m, int64_t v) {
     while (v > o && !__atomic_compare_exchange_n(m, &o, v, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
 }
 
-// Just before vkQueueSubmit2 (sub_lock held): the parts closed since the last submit leave the CPU now.
-static void ts_submitted(void) {
-    uint64_t now = plat_now_ns();
-    for (int i = 0; i < ts_n_unsent; i++) ts_sub_ns[ts_unsent[i]] = now;
-    ts_n_unsent = 0;
+static RecSubmitTimes ts_detach(void) {   // sub_lock held
+    RecSubmitTimes times = ts_unsent;
+    ts_unsent.n = 0;
+    return times;
 }
 
+// Queue lock held, immediately before vkQueueSubmit2. A packet waiting on the recorder is still CPU work.
+// Each index stays reserved until ts_read_cb reads the completed pair and releases ts_busy.
+void vk_sync_stamp_submit(const RecSubmitTimes *times) {
+    if (!times->n) return;
+    uint64_t now = plat_now_ns();
+    for (int i = 0; i < times->n; i++) __atomic_store_n(&ts_sub_ns[times->pair[i]], now, __ATOMIC_RELEASE);
+}
+
+uint64_t vk_gpu_last_end_ns(void) { return __atomic_load_n(&ts_last_end_ns, __ATOMIC_RELAXED); }
+
 static void ts_read_cb(void *arg) {   // completion thread, in submission order
-    TsRead *t = arg;
+    uint32_t pair = (uint32_t)(uintptr_t)arg;
     VkCtx *c = vk_ctx();
     uint64_t v[2];
-    if (vkGetQueryPoolResults(c->device, ts_pool, 2 * t->pair, 2, sizeof v, v, sizeof v[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+    if (vkGetQueryPoolResults(c->device, ts_pool, 2 * pair, 2, sizeof v, v, sizeof v[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
         uint64_t s = v[0] & ts_mask, e = v[1] & ts_mask;
         if (e >= s) {
             if (cal_refresh(c)) {
-                int64_t sn = tick_ns(s), en = tick_ns(e), sub = (int64_t)ts_sub_ns[t->pair];
-                if (ts_last_end_ns && sn > ts_last_end_ns) {
-                    int64_t gap = sn - ts_last_end_ns, late = sub - ts_last_end_ns;
+                int64_t sn = tick_ns(s), en = tick_ns(e);
+                int64_t sub = (int64_t)__atomic_load_n(&ts_sub_ns[pair], __ATOMIC_ACQUIRE);
+                int64_t last = (int64_t)vk_gpu_last_end_ns();
+                if (last && sn > last) {
+                    int64_t gap = sn - last, late = sub - last;
                     plat_add64(&ts_idle_ns, gap);
                     if (late > 0) plat_add64(&ts_starved_ns, late < gap ? late : gap);
                     if (gap > 500000) plat_inc64(&ts_gaps);
                     max64(&ts_max_gap_ns, gap);
                 }
                 if (sub && sn > sub) plat_add64(&ts_queued_ns, sn - sub);
-                if (en > ts_last_end_ns) ts_last_end_ns = en;
+                if (en > last) __atomic_store_n(&ts_last_end_ns, en, __ATOMIC_RELAXED);
             }
             uint64_t from = s > ts_last_end ? s : ts_last_end;
             if (e > from) {
@@ -186,8 +198,7 @@ static void ts_read_cb(void *arg) {   // completion thread, in submission order
             plat_inc64(&ts_parts);
         } else plat_inc64(&ts_missed);   // the counter wrapped
     } else plat_inc64(&ts_missed);
-    __atomic_store_n(&ts_busy[t->pair], 0, __ATOMIC_RELEASE);
-    free(t);
+    __atomic_store_n(&ts_busy[pair], 0, __ATOMIC_RELEASE);
 }
 
 static int ts_take(void) {
@@ -198,11 +209,10 @@ static int ts_take(void) {
 
 // At the start of a command buffer (sub_lock held): the pair it times, -1 untimed.
 static int ts_open(VkCommandBuffer cb) {
-    if (ts_state != 1 || !perf_gpu_timing()) {
-        if (ts_state || !perf_gpu_timing()) return -1;
+    if (!perf_gpu_timing()) return -1;
+    if (!__atomic_load_n(&ts_state, __ATOMIC_ACQUIRE))
         ts_setup(vk_ctx());   // the overlay turned full: timestamps from now on
-        if (ts_state != 1) return -1;
-    }
+    if (__atomic_load_n(&ts_state, __ATOMIC_ACQUIRE) != 1) return -1;
     int t = ts_take();
     if (t < 0) return -1;
     uint32_t p = (uint32_t)t;
@@ -215,12 +225,8 @@ static int ts_open(VkCommandBuffer cb) {
 static void ts_close(VkCommandBuffer cb, int pair, uint64_t fence) {
     if (pair < 0) return;
     vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, ts_pool, 2 * (uint32_t)pair + 1);
-    ts_sub_ns[pair] = 0;
-    if (ts_n_unsent < 4) ts_unsent[ts_n_unsent++] = pair;
-    TsRead *t = malloc(sizeof *t);
-    if (!t) rt_fatal("vk: out of memory");
-    t->pair = (uint32_t)pair;
-    vk_completion_add(fence, ts_read_cb, t);
+    __atomic_store_n(&ts_sub_ns[pair], 0, __ATOMIC_RELAXED);
+    vk_completion_add(fence, ts_read_cb, (void *)(uintptr_t)(uint32_t)pair);
 }
 
 int vk_sync_ts_open(VkCommandBuffer cb) {
@@ -234,11 +240,18 @@ int vk_sync_ts_open(VkCommandBuffer cb) {
 
 void vk_sync_ts_close(VkCommandBuffer cb, int pair, uint64_t fence) { ts_close(cb, pair, fence); }
 
+// Only the submitter touches ts_unsent. Chunk workers close queries in parallel and
+// pass their pair to vk_sync_part with the completed command buffer.
+static void ts_pending(int pair) {
+    if (pair >= 0 && ts_unsent.n < 4) ts_unsent.pair[ts_unsent.n++] = pair;
+}
+
 // The pair of the part being recorded.
 static void ts_begin(VkCommandBuffer cb) { ts_cur = ts_open(cb); }
 
 static void ts_end(VkCommandBuffer cb, uint64_t fence) {
     ts_close(cb, ts_cur, fence);
+    ts_pending(ts_cur);
     ts_cur = -1;
 }
 
@@ -250,7 +263,7 @@ static void ts_drop(void) {
 }
 
 static void gpu_stats(PerfGpu *g) {
-    g->have_gpu = ts_state == 1;
+    g->have_gpu = __atomic_load_n(&ts_state, __ATOMIC_ACQUIRE) == 1;
     g->gpu_ns = (uint64_t)plat_xchg64(&ts_busy_ns, 0);
     g->gpu_parts = (uint64_t)plat_xchg64(&ts_parts, 0);
     g->gpu_missed = (uint64_t)plat_xchg64(&ts_missed, 0);
@@ -287,13 +300,51 @@ void vk_wait_note(int which, uint64_t ns) {
     }
 }
 
+// Completion callbacks by function, for the `waits:` window: the completion thread writes, the log line reads and
+// clears (a callback timed during the clear may be lost). Named in the log by their offset in the executable.
+#define CBF_N 32
+static struct { volatile uintptr_t fn; volatile int64_t n, ns, max; } cbf[CBF_N];
+
+static void cbf_note(void (*fn)(void *), uint64_t ns) {
+    uintptr_t f = (uintptr_t)fn;
+    for (int i = 0; i < CBF_N; i++) {
+        uintptr_t c = __atomic_load_n(&cbf[i].fn, __ATOMIC_RELAXED);
+        if (c && c != f) continue;
+        if (!c) __atomic_store_n(&cbf[i].fn, f, __ATOMIC_RELAXED);
+        plat_inc64(&cbf[i].n);
+        plat_add64(&cbf[i].ns, (int64_t)ns);
+        max64(&cbf[i].max, (int64_t)ns);
+        return;
+    }
+}
+
+static void cbf_log(void) {
+    char buf[1024];
+    int k = 0;
+    for (int round = 0; round < 6; round++) {   // the six with the most time
+        int best = -1;
+        for (int i = 0; i < CBF_N; i++)
+            if (cbf[i].fn && cbf[i].ns >= 0 && (best < 0 || cbf[i].ns > cbf[best].ns)) best = i;
+        if (best < 0 || cbf[best].ns <= 0) break;
+        if (k < (int)sizeof buf)
+            k += snprintf(buf + k, sizeof buf - (size_t)k, "%s+%#llx %lld / %.1f ms / max %.2f ms", round ? "; " : "",
+                          (unsigned long long)(cbf[best].fn - plat_exe_base()), (long long)cbf[best].n,
+                          cbf[best].ns / 1e6, cbf[best].max / 1e6);
+        cbf[best].ns = -1;
+    }
+    for (int i = 0; i < CBF_N; i++) cbf[i].n = 0, cbf[i].ns = 0, cbf[i].max = 0;
+    if (k) rt_log("waits: completion callbacks by function (exe offset: n / sum / max): %s", buf);
+}
+
 void vk_waits_log(uint64_t frame, int final) {
     static int32_t final_done;
     if (final && plat_xchg32(&final_done, 1)) return;
     static const char *const names[VKW_N] = {
         "done publish", "fence waits past the GPU", "pool teardown drain", "queue lock", "queue lock during a teardown",
-        "texture lock (register/release)", "pipeline cache copy", "builds waiting for the copy"};
-    char buf[1024];
+        "texture lock (register/release)", "pipeline cache copy", "builds waiting for the copy",
+        "completion callbacks", "completion frees", "upload lock", "guest-written gen lock", "occlusion query read",
+        "occlusion counter write"};
+    char buf[1536];
     int k = 0;
     for (int i = 0; i < VKW_N && k < (int)sizeof buf; i++) {
         WaitCtr *w = final ? &waits_run[i] : &waits_win[i];
@@ -303,6 +354,7 @@ void vk_waits_log(uint64_t frame, int final) {
                       (long long)n, ns / 1e6, mx / 1e6);
     }
     rt_log("waits: %s frame %llu (n / sum / max): %s", final ? "over the run to" : "at", (unsigned long long)frame, buf);
+    if (!final) cbf_log();
 }
 
 // The completion thread's wait returns (value reached, time), for the late part of fence waits: a waiter takes the
@@ -348,11 +400,24 @@ void vk_sync_stall_log(void) {
                (unsigned long long)d, (unsigned long long)i, p ? (double)(now - p) / 1e6 : -1.0);
 }
 
+// TOTK_DONE_FIRST (default 1): the completion thread publishes `done` once the callbacks with side effects ran, then
+// runs the callbacks that only free (vk_completion_add_free) and destroys the finished deferred objects outside cmd_lock,
+// at most REAP_MAX a pass (vk_memory.c vk_mem_reap); the replay's upload flush leaves those objects to it. 0: the order
+// before, every callback and the whole collect under cmd_lock ahead of `done`, so every fence waiter waited for the
+// frees and every vk_upload_begin (create_tex under the texture lock) for the collect (#1715: done publish max 45-48 ms;
+// #1768: texture lock max 166 ms). Nothing is freed earlier: a callback still needs its value reached on the GPU, a
+// deferred object its stamp (vk_memory.c defer), both read from the GPU's timeline, not from `done`.
+#define REAP_MAX 16
+static int done_first = -1;
+
 static void completion_main(void *arg) {
     VkCtx *c = arg;
+    int reap_more = 0;
+    Pending *late = NULL;
+    int nlate = 0, clate = 0;
     plat_mutex_lock(&st_lock);
     for (;;) {
-        while (!stop && done == issued && !(qn && queue[qhead].fence <= done))
+        while (!stop && done == issued && !(qn && queue[qhead].fence <= done) && !reap_more)
             plat_cond_wait(&cv_work, &st_lock);
         if (stop) break;
         uint64_t reached = done, t_ret = 0;
@@ -365,7 +430,8 @@ static void completion_main(void *arg) {
             plat_mutex_unlock(&st_lock);
             VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                                       .pSemaphores = &c->timeline, .pValues = &want};
-            VkResult r = vkWaitSemaphores(c->device, &wi, 100000000ull);   // 100 ms: stop is checked between waits
+            // 100 ms: stop is checked between waits; a poll while finished objects wait for the next reap pass
+            VkResult r = vkWaitSemaphores(c->device, &wi, reap_more ? 0 : 100000000ull);
             if (r != VK_SUCCESS && r != VK_TIMEOUT) {
                 vk_device_fault_report(r);
                 rt_fatal("vk: vkWaitSemaphores failed (%d; device lost?)", (int)r);
@@ -380,22 +446,59 @@ static void completion_main(void *arg) {
                 __atomic_store_n(&wd_progress_ns, t_ret, __ATOMIC_RELEASE);
             } else t_ret = 0;
         }
+        uint64_t t_cb = 0;
         while (qn && queue[qhead].fence <= reached) {
             Pending p = queue[qhead++];
             qn--;
+            if (p.late && done_first) {   // after the publish below
+                if (nlate == clate) {
+                    clate = clate ? clate * 2 : 64;
+                    late = realloc(late, sizeof *late * (size_t)clate);
+                    if (!late) rt_fatal("vk: out of memory (completion queue)");
+                }
+                late[nlate++] = p;
+                continue;
+            }
             plat_mutex_unlock(&st_lock);
+            uint64_t t1 = plat_now_ns();
+            if (!t_cb) t_cb = t1;
             p.fn(p.arg);
+            cbf_note(p.fn, plat_now_ns() - t1);
             plat_mutex_lock(&st_lock);
         }
-        if (reached > done) {
+        if (t_cb) vk_wait_note(VKW_CB, plat_now_ns() - t_cb);
+        if (done_first) {
+            int advanced = reached > done;
+            if (advanced) {
+                __atomic_store_n(&done, reached, __ATOMIC_RELEASE);
+                plat_cond_broadcast(&cv_done);
+                if (t_ret) vk_wait_note(VKW_PUBLISH, plat_now_ns() - t_ret);
+            }
+            if (advanced || reap_more || nlate) {
+                plat_mutex_unlock(&st_lock);
+                uint64_t t_col = plat_now_ns();
+                for (int i = 0; i < nlate; i++) {
+                    uint64_t t1 = plat_now_ns();
+                    late[i].fn(late[i].arg);
+                    cbf_note(late[i].fn, plat_now_ns() - t1);
+                }
+                nlate = 0;
+                reap_more = vk_mem_reap(REAP_MAX);
+                vk_wait_note(VKW_COLLECT, plat_now_ns() - t_col);
+                plat_mutex_lock(&st_lock);
+            }
+        } else if (reached > done) {
             plat_mutex_unlock(&st_lock);
+            uint64_t t_col = plat_now_ns();
             vk_mem_collect();
+            vk_wait_note(VKW_COLLECT, plat_now_ns() - t_col);
             plat_mutex_lock(&st_lock);
             __atomic_store_n(&done, reached, __ATOMIC_RELEASE);
             plat_cond_broadcast(&cv_done);
             if (t_ret) vk_wait_note(VKW_PUBLISH, plat_now_ns() - t_ret);
         }
     }
+    free(late);   // empty: each pass ran its late callbacks before the loop went on
     plat_mutex_unlock(&st_lock);
     return;
 }
@@ -410,7 +513,7 @@ void vk_sync_start(void) {
                                       .flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
                                       .queueFamilyIndex = c->gfx_family};
         if (vkCreateCommandPool(c->device, &pi, NULL, &cmd_pool) != VK_SUCCESS) rt_fatal("vk: submission command pool");
-        if (!ts_state && perf_gpu_timing()) ts_setup(c);
+        if (!__atomic_load_n(&ts_state, __ATOMIC_ACQUIRE) && perf_gpu_timing()) ts_setup(c);
         perf_gpu_stats = gpu_stats;
         uint64_t now = 0;
         vkGetSemaphoreCounterValue(c->device, c->timeline, &now);
@@ -437,6 +540,12 @@ void vk_sync_start(void) {
                 drain_sem = VK_NULL_HANDLE;
                 rt_log("vk: no queue marker semaphore: pool teardowns wait for the idle queue under the queue lock");
             }
+        }
+        if (done_first < 0) {
+            done_first = rt_knob("DONE_FIRST", "1") != 0;
+            vk_mem_reaper(done_first);
+            rt_log("vk: the completion thread publishes done %s (TOTK_DONE_FIRST=%d)",
+                   done_first ? "before the frees, which run after it and outside cmd_lock" : "after the frees", done_first);
         }
         plat_mutex_lock(&st_lock);
         issued = done = now;
@@ -505,6 +614,7 @@ static VkCommandBuffer prologue(VkCtx *c, uint64_t fence, int direct) {
     vk_mem_shadow_prologue(cb, fence);   // before the mirror copies, which read the shadow these bring up to date
     vk_mem_mirror_prologue(cb, fence);
     ts_close(cb, pair, fence);
+    ts_pending(pair);
     if (direct || !rec_end_cb(cb, 0, 0)) vkEndCommandBuffer(cb);
     return cb;
 }
@@ -513,16 +623,21 @@ static VkCommandBuffer prologue(VkCtx *c, uint64_t fence, int direct) {
 // recorder begins, records, ends and submits the parts it owns (vk_rec.c rec_end_cb), so the prologue stays off it:
 // the recorder is made idle first, as the part pool allows one thread at a time, and the prologue is recorded, ended
 // and submitted here without taking the recorder's part away.
-void vk_sync_part(VkCommandBuffer cb) {
+void vk_sync_part(VkCommandBuffer cb, int pair) {
     VkCtx *c = vk_ctx();
     vk_upload_flush(0);
     rec_drain();
     VkCommandBuffer pro = prologue(c, cur_fence, 1);
+    ts_pending(pair);
+    RecSubmitTimes times = ts_detach();
     VkCommandBufferSubmitInfo cbi[2] = {{.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro},
                                         {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb}};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = pro ? 2 : 1,
-                        .pCommandBufferInfos = pro ? cbi : cbi + 1};
+    VkLatencySubmissionPresentIdNV lsid = {.sType = VK_STRUCTURE_TYPE_LATENCY_SUBMISSION_PRESENT_ID_NV,
+                                           .presentID = vk_reflex_submit_id()};   // every part carries its frame (vk_sync_split)
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .pNext = c->has_nv_reflex ? &lsid : NULL,
+                        .commandBufferInfoCount = pro ? 2 : 1, .pCommandBufferInfos = pro ? cbi : cbi + 1};
     vk_queue_lock();
+    vk_sync_stamp_submit(&times);
     VkResult r = vkQueueSubmit2(c->gfx_queue, 1, &si, VK_NULL_HANDLE);
     vk_queue_unlock();
     if (r != VK_SUCCESS) {
@@ -542,11 +657,16 @@ VkCommandBuffer vk_sync_split(void) {
                                         {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb}};
     VkSemaphoreSubmitInfo psig = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = part_sem,
                                   .value = part_seq + 1, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = pro ? 2 : 1,
+    // Every part carries its frame's present ID, as the submission's last part does (vk_sync_submit). With only the last
+    // part tagged, the driver saw 2 of a frame's submissions, misjudged the frame's GPU work as a deep queue, and with
+    // Reflex on slept the game thread ~3 ms a frame with the GPU idle.
+    VkLatencySubmissionPresentIdNV lsid = {.sType = VK_STRUCTURE_TYPE_LATENCY_SUBMISSION_PRESENT_ID_NV,
+                                           .presentID = vk_reflex_submit_id()};
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .pNext = c->has_nv_reflex ? &lsid : NULL,
+                        .commandBufferInfoCount = pro ? 2 : 1,
                         .pCommandBufferInfos = pro ? cbi : cbi + 1, .signalSemaphoreInfoCount = part_sem ? 1 : 0,
                         .pSignalSemaphoreInfos = &psig};
-    ts_submitted();
-    VkResult r = rec_submit(&si);   // by the recorder when it recorded the part
+    VkResult r = rec_submit(&si, ts_detach());   // by the recorder when it recorded the part
     if (part_sem) __atomic_store_n(&part_seq, part_seq + 1, __ATOMIC_RELEASE);
     if (r != VK_SUCCESS) {
         vk_device_fault_report(r);
@@ -646,9 +766,8 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
                         .commandBufferInfoCount = (pro ? 1u : 0u) + (recorded ? 1u : 0u),
                         .pCommandBufferInfos = pro ? cbi : cbi + 1, .signalSemaphoreInfoCount = part_sem ? 2 : 1,
                         .pSignalSemaphoreInfos = sig};
-    ts_submitted();
     if (recorded && c->has_nv_reflex) vk_reflex_marker(2, lsid.presentID);   // VK_LATENCY_MARKER_RENDERSUBMIT_START_NV
-    VkResult r = rec_submit(&si);   // by the recorder when it recorded the part
+    VkResult r = rec_submit(&si, ts_detach());   // by the recorder when it recorded the part
     if (recorded && c->has_nv_reflex) vk_reflex_marker(3, lsid.presentID);   // VK_LATENCY_MARKER_RENDERSUBMIT_END_NV
     if (r != VK_SUCCESS) {
         vk_device_fault_report(r);
@@ -674,7 +793,7 @@ static _Thread_local VkDeferred *deferred;
 
 void vk_completion_defer(VkDeferred *d) { deferred = d; }
 
-static void queue_put(uint64_t fence, void (*fn)(void *), void *arg) {   // st_lock held
+static void queue_put(uint64_t fence, void (*fn)(void *), void *arg, int late) {   // st_lock held
     if (qhead + qn == qcap) {
         if (qhead) {
             memmove(queue, queue + qhead, sizeof *queue * (size_t)qn);
@@ -686,13 +805,13 @@ static void queue_put(uint64_t fence, void (*fn)(void *), void *arg) {   // st_l
             queue = q, qcap = cap;
         }
     }
-    queue[qhead + qn++] = (Pending){fence, fn, arg};
+    queue[qhead + qn++] = (Pending){fence, fn, arg, late};
     // The completion thread sleeps only while nothing is issued beyond done: a callback for a later value (the replay's,
     // for the submission it records: counter reports, freed resources) becomes due through the submit, which wakes it.
     if (fence <= done) plat_cond_broadcast(&cv_work);
 }
 
-void vk_completion_add(uint64_t fence, void (*fn)(void *), void *arg) {
+static void completion_add(uint64_t fence, void (*fn)(void *), void *arg, int late) {
     VkDeferred *d = deferred;
     if (d) {
         if (d->n == d->cap) {
@@ -700,19 +819,23 @@ void vk_completion_add(uint64_t fence, void (*fn)(void *), void *arg) {
             d->items = realloc(d->items, sizeof(Pending) * (size_t)d->cap);
             if (!d->items) rt_fatal("vk: out of memory (completion queue)");
         }
-        ((Pending *)d->items)[d->n++] = (Pending){fence, fn, arg};
+        ((Pending *)d->items)[d->n++] = (Pending){fence, fn, arg, late};
         return;
     }
     plat_mutex_lock(&st_lock);
-    queue_put(fence, fn, arg);
+    queue_put(fence, fn, arg, late);
     plat_mutex_unlock(&st_lock);
 }
+
+void vk_completion_add(uint64_t fence, void (*fn)(void *), void *arg) { completion_add(fence, fn, arg, 0); }
+
+void vk_completion_add_free(uint64_t fence, void (*fn)(void *), void *arg) { completion_add(fence, fn, arg, 1); }
 
 void vk_completion_flush(VkDeferred *d) {
     plat_mutex_lock(&st_lock);
     for (int i = 0; i < d->n; i++) {
         const Pending *p = &((Pending *)d->items)[i];
-        queue_put(p->fence, p->fn, p->arg);
+        queue_put(p->fence, p->fn, p->arg, p->late);
     }
     plat_mutex_unlock(&st_lock);
     d->n = 0;
@@ -832,7 +955,7 @@ void vk_sync_shutdown(void) {
         part_sem = VK_NULL_HANDLE;
         if (c && drain_sem) vkDestroySemaphore(c->device, drain_sem, NULL);
         drain_sem = VK_NULL_HANDLE;
-        ts_state = 0;
+        __atomic_store_n(&ts_state, 0, __ATOMIC_RELEASE);
         ts_last_end = 0;
         memset((void *)ts_busy, 0, sizeof ts_busy);
         cmd_pool = VK_NULL_HANDLE;
