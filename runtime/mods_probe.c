@@ -131,6 +131,41 @@ static void probe_data(const char *root) {
     remove_tree(root);
 }
 
+// A mod folder renamed after the build: its patch file and its plugin keep what was built for the same bytes under the
+// old name; a line of kind other with those bytes does not serve it.
+static void probe_renamed(const char *root) {
+    remove_tree(root);
+    plat_file_mkdir_p(root);
+    const char *bid = *mods_main_build_id() ? mods_main_build_id() : "0";
+    char now[160], old[160], status[256], plugins[128];
+    snprintf(now, sizeof now, "New/exefs/%s.ips", bid);
+    snprintf(old, sizeof old, "Old/exefs/%s.ips", bid);
+    put(root, now);
+    put(root, "New/exefs/subsdk9");
+    uint32_t c = fnv("probe", 5), kf = fnv(old, strlen(old)), kp = fnv("Old/exefs/subsdk9", 17);
+    snprintf(status, sizeof status, "%08X\t%08X\tother\t-\t\n%08X\t%08X\tcode\t-\t\n", fnv("Old/x", 5), c, kf, c);
+    snprintf(plugins, sizeof plugins, "%08X\t%08X\tplugin\t-\tplugin0, 3 hooks\n", kp, c);
+    for (int built = 1; built >= 0; built--) {
+        mods_probe_cache(built ? status : "", "");
+        mods_probe_plugins(built ? plugins : "", "");
+        cfg_set("TOTK_MODS_DIR", root);
+        cfg_set("TOTK_MODS_ORDER", "");
+        cfg_set("TOTK_MODS_DISABLED", "");
+        mods_rescan();
+        mods_scan();
+        const ModInfo *m = by_name("New");
+        if (built)
+            CHECK(m && m->problem == MOD_OK && !m->pending && m->nsets == 2 && m->nplugins == 1 &&
+                      ((m->sets[0] == kf && m->sets[1] == kp) || (m->sets[0] == kp && m->sets[1] == kf)),
+                  "a renamed mod keeps the patch set and the plugin built under its old name");
+        else
+            CHECK(m && m->pending == 2, "a mod with no build of its files waits for the rebuild");
+    }
+    mods_probe_cache(NULL, NULL);
+    mods_probe_plugins(NULL, NULL);
+    remove_tree(root);
+}
+
 // "mod_<key>": the name tools/exefs_patches.py gives the patch set of the file at rel (mod folder name / path in it).
 static void set_name(char *out, size_t cap, const char *rel) { snprintf(out, cap, "mod_%08x", fnv(rel, strlen(rel))); }
 
@@ -226,6 +261,9 @@ static void probe_plugins(const char *root) {
                                         "S/exefs/subsdk9", "T/exefs/subsdk8", "T/exefs/subsdk9"};
     for (size_t i = 0; i < sizeof files / sizeof *files; i++) put(root, files[i]);
     put(root, q);
+    char r[2048];   // R's plugin gets bytes of its own: a built file with the same ones would serve it (mods.c status_of_file)
+    snprintf(r, sizeof r, "%s/R/exefs/subsdk9", root);
+    plat_file_write(r, "other", 5);
     static char names[4][16];
     static const char *const table[] = {"fps60", names[1], names[2], names[3]};
     set_name(names[1], sizeof names[1], "P/exefs/subsdk9");
@@ -468,6 +506,7 @@ int probe_mods(void) {
     probe_data(root);
     probe_without_code(root);
     probe_code(root);
+    probe_renamed(root);
     probe_plugins(root);
     mods_probe_plugins(NULL, NULL);
     printf("mods: %s\n", fails ? "FAIL" : "ok");

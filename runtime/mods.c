@@ -264,6 +264,27 @@ static int status_line(const char *key, const char *content, char *kind, char *o
     return status_in(exefs_status(), key, content, kind, over, note);
 }
 
+// status_in for a file of a mod. The keys hold the mod folder's name, so a folder renamed after the build has none of its
+// own: a line with the same content then serves it, and key becomes that line's, which names its patch set and data
+// writes. Lines of kind other are passed over: a mod may ship one file's bytes under the names of several game versions.
+static int status_of_file(const char *text, char key[9], const char *content, char *kind, char *over, char *note) {
+    if (status_in(text, key, content, kind, over, note)) return 1;
+    for (const char *line = text; *line;) {
+        const char *end = strchr(line, '\n');
+        size_t len = end ? (size_t)(end - line) : strlen(line);
+        if (len > 18 && line[8] == '\t' && line[17] == '\t' && !memcmp(line + 9, content, 8)) {
+            char built[9];
+            snprintf(built, sizeof built, "%.8s", line);
+            if (status_in(text, built, content, kind, over, note) && strcmp(kind, "other")) {
+                memcpy(key, built, 9);
+                return 1;
+            }
+        }
+        line = end ? end + 1 : line + len;
+    }
+    return 0;
+}
+
 // The reason plugins.stale gives for key and content, or NULL.
 static const char *stale_reason(const char *key, const char *content, char *out, size_t cap) {
     char want[20];
@@ -300,7 +321,7 @@ static void plugin_file(ModInfo *m, const char *leaf) {
     snprintf(key, sizeof key, "%08X", fnv(rel, strlen(rel)));
     snprintf(content, sizeof content, "%08X", fnv(data, (size_t)n));
     free(data);
-    if (!status_in(plugin_status(), key, content, kind, over, note) || stale_reason(key, content, stale, sizeof stale)) {
+    if (!status_of_file(plugin_status(), key, content, kind, over, note) || stale_reason(key, content, stale, sizeof stale)) {
         m->pending++;
         m->pending_key = (m->pending_key ^ fnv(key, 8)) * 0x01000193u;
         m->pending_key = (m->pending_key ^ fnv(content, 8)) * 0x01000193u;
@@ -368,7 +389,7 @@ static int exefs_file_cb(const char *leaf, int kind, uint64_t size, void *ctx) {
         m->other_version++;
         return 1;
     }
-    if (!status_line(key, content, kind_s, over, note)) {
+    if (!status_of_file(exefs_status(), key, content, kind_s, over, note)) {
         m->pending++;
         m->pending_key = (m->pending_key ^ fnv(key, 8)) * 0x01000193u;
         m->pending_key = (m->pending_key ^ fnv(content, 8)) * 0x01000193u;
